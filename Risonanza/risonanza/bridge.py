@@ -296,7 +296,15 @@ class Console:
             return
         mot = self.mot
         ritmo = self.state["battito"] and mood in RITMATI and an.periodo
-        if ritmo and (an.battiti or (self.half_at and now >= self.half_at)):
+        mot.bpm = an.bpm
+        if ritmo and an.dopo_fill:
+            mot.scegli(mood, livello, "fill")                   # sull'1 dopo il fill: gioco nuovo
+        if ritmo and an.fill and mood not in ("LENTO",):
+            if an.batteria_tick:                               # nel fill la luce segue ogni colpo
+                self._applica_celle(mot.colpo(len(pal)), pal)
+            if an.battiti:
+                self.half_at = an.battiti[-1][0] + an.periodo / 2
+        elif ritmo and (an.battiti or (self.half_at and now >= self.half_at)):
             mezzo = not an.battiti
             self.half_at = None if mezzo else an.battiti[-1][0] + an.periodo / 2
             celle = mot.battito(mood, livello, len(pal), drop=an.drop and not mezzo)
@@ -337,7 +345,13 @@ class Console:
                 self.battiti_pieno += len(an.battiti)
             elif an.livello != 2:
                 self.battiti_pieno = 0
-            if an.drop and m in ("DANCE", "URBAN", "POP"):
+            fill_strobo = an.fill and (m == "ROCK" and an.livello >= 1 or m in ("DANCE", "URBAN") and an.livello == 2)
+            if fill_strobo:
+                self._strobo(now, 0.15)                                     # fill: strobo finché dura
+            elif an.dopo_fill and m in ("ROCK", "POP") and self.strobo_until is None:
+                self.q.send(f"{ids['lampo']}|255")                          # sull'1 dopo il fill: un lampo
+                self.release_at, self.last_lampo = now + 0.08, now
+            elif an.drop and m in ("DANCE", "URBAN", "POP"):
                 self._strobo(now, min(2.5, 4 * per))                       # il drop: una battuta di strobo
                 self.ultimo_drop = now
             elif m == "DANCE" and an.livello == 2 and an.battiti and self.battiti_pieno % 32 == 31:

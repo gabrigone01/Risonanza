@@ -130,8 +130,10 @@
   .scala span:first-child { transform: none; } .scala span:last-child { transform: translateX(-100%); }
   #clip { font: 700 11px/1 ui-monospace, Menlo, monospace; padding: 4px 8px; border-radius: 6px; background: #2a1414; color: #6b3a3a; }
   #clip.on { background: #ff2a2a; color: #fff; box-shadow: 0 0 12px #ff2a2a; }
-  #ingInfo { font-size: 12px; color: var(--muted); }
-  #ingInfo b { color: var(--text); font-variant-numeric: tabular-nums; }
+  #ingInfo { font-size: 12px; color: var(--muted); min-width: 0; }
+  /* due righe fisse: i numeri cambiano di continuo e non devono mandare a capo il testo (la pagina "salterebbe") */
+  #ingInfo div { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; height: 17px; line-height: 17px; }
+  #ingInfo b { color: var(--text); font-variant-numeric: tabular-nums; display: inline-block; min-width: 4.4ch; text-align: right; }
   #cDrop.drop { display: inline; }
   #gCambia { padding-right: 22px; }
   .chip.drop { color: #fff; background: #c0285a; border-color: #ff5a8a; }
@@ -174,7 +176,7 @@
       <span id="clip" title="campioni a fondo scala negli ultimi 2 s: abbassa il volume della sorgente">CLIP</span>
     </div>
     <div class="ing" style="margin-top:6px">
-      <div id="ingInfo">–</div>
+      <div id="ingInfo"><div>–</div><div></div></div>
       <button class="btn toggle" id="sw_ag" style="padding:5px 8px 5px 8px"><i></i>Autogain</button>
     </div>
   </section>
@@ -452,8 +454,9 @@ function onState() {
     $("clip").textContent = I.clipN ? `CLIP ${I.clipN}` : "CLIP";
     const st = { ok: "livello giusto", basso: "basso: lo recupera l'autogain", alto: "alto: vicino al fondo scala",
                  CLIP: "CLIPPA: abbassa la sorgente", silenzio: "nessun segnale" }[I.stato] || I.stato;
-    $("ingInfo").innerHTML = `picco <b>${I.picco > -119 ? I.picco.toFixed(1) : "–"}</b> · RMS <b>${I.rms > -119 ? I.rms.toFixed(1) : "–"}</b> dBFS · ` +
-      `guadagno <b>${(I.gain + I.trim >= 0 ? "+" : "") + (I.gain + I.trim).toFixed(1)} dB</b><br>${st}`;
+    const g = I.gain + I.trim;
+    $("ingInfo").innerHTML = `<div>picco <b>${I.picco > -119 ? I.picco.toFixed(1) : "–"}</b> · RMS <b>${I.rms > -119 ? I.rms.toFixed(1) : "–"}</b> dBFS · ` +
+      `guadagno <b>${(g >= 0 ? "+" : "") + g.toFixed(1)}</b> dB</div><div>${st}</div>`;
     $("sw_ag").classList.toggle("on", !!I.auto);
   }
   $("ingNome").textContent = (S.audio || S.audioErr || "nessun ingresso").split(" · ")[0];

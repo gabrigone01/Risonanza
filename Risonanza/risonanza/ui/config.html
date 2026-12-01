@@ -128,6 +128,8 @@
     .card .model { grid-column: 2 / -1; }
     .card .acts { grid-column: 1 / -1; justify-content: flex-end; }
   }
+  #audNow .riga { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-height: 1.4em; }
+  #audNow .num { display: inline-block; min-width: 4.4ch; text-align: right; font-variant-numeric: tabular-nums; font-weight: 600; }
 </style>
 </head>
 <body>
@@ -487,9 +489,11 @@ function renderAudio() {
   const pk = s.picchi || [];
   $("vu").innerHTML = pk.map(db => `<div><i style="width:${Math.max(0, Math.min(100, (db + 60) / 60 * 100))}%"></i></div>`).join("");
   const I = s.ingresso || {};
-  $("audNow").innerHTML = (s.audio ? `In ascolto: ${esc(s.audio)}` : (s.audioErr ? "Problema: " + esc(s.audioErr) : "Nessun ingresso audio aperto."))
-    + (s.ingresso ? ` · picco ${I.picco.toFixed(1)} dBFS · guadagno ${I.auto ? "auto " : ""}${(I.gain + I.trim).toFixed(1)} dB`
-       + (I.clip ? ' · <b style="color:#ff4a4a">CLIPPA</b>' : "") : "");
+  // due righe fisse: i dB cambiano di continuo e non devono mandare a capo il testo (la pagina "salterebbe")
+  const g = (I.gain || 0) + (I.trim || 0);
+  $("audNow").innerHTML = `<div class="riga">${s.audio ? `In ascolto: ${esc(s.audio)}` : (s.audioErr ? "Problema: " + esc(s.audioErr) : "Nessun ingresso audio aperto.")}</div>`
+    + `<div class="riga">${s.ingresso ? `picco <b class="num">${I.picco.toFixed(1)}</b> dBFS · guadagno ${I.auto ? "auto " : ""}<b class="num">${(g >= 0 ? "+" : "") + g.toFixed(1)}</b> dB`
+       + (I.clip ? ' · <b style="color:#ff4a4a">CLIPPA</b>' : "") : ""}</div>`;
   renderBrani();
 }
 async function setAudio() {

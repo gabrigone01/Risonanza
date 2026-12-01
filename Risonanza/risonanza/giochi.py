@@ -255,6 +255,22 @@ def parametri(nome, n, su, r):
 SUDDIVISIONI = {0: (4, 8, 2), 1: (1, 2, 2, 4), 2: (0.5, 1, 1, 2)}
 # dissolvenza (indice in FADE_MS) per livello
 DISSOLVENZE = {0: (3, 3, 2), 1: (1, 2, 1), 2: (0, 0, 1)}
+# stili calmi: passi lunghi e dissolvenze morbide anche nel ritornello (le luci non devono correre)
+SUDDIVISIONI_STILE = {
+    "LENTO": {0: (8, 16), 1: (4, 8), 2: (2, 4)},
+    "CLASSICA": {0: (8, 16), 1: (4, 8), 2: (4, 8)},
+    "POP": {0: (4, 8), 1: (2, 4, 4), 2: (1, 2, 2)},
+    "ACUSTICO": {0: (4, 8), 1: (2, 4), 2: (1, 2)},
+}
+DISSOLVENZE_STILE = {
+    "LENTO": {0: (3,), 1: (3, 2), 2: (2, 3)},
+    "CLASSICA": {0: (3,), 1: (3,), 2: (2, 3)},
+    "POP": {0: (3, 2), 1: (2, 1), 2: (1, 1, 0)},
+    "ACUSTICO": {0: (3, 2), 1: (2, 1), 2: (1,)},
+}
+FRASE_X = {"LENTO": 2, "CLASSICA": 2, "POP": 2}   # i giochi cambiano meno spesso
+ENERGIA_MIN_BATTITI = 16  # un cambio di energia cambia gioco solo se quello in corso dura da tanto (4 battute)
+CALMI = ("LENTO", "CLASSICA")   # qui l'energia cambia solo passo e dissolvenza, i giochi cambiano a fine frase
 # stili che preferiscono certi giochi (peso x2) o li evitano (x0.3)
 PREFERITI = {
     "CLASSICA": ("sfumatura", "respiro", "marea", "lucciole", "specchio"),
@@ -283,6 +299,7 @@ class Motore:
         self.varieta = 16            # cambio di gioco ogni tanti battiti (8, 16, 32)
         self.stato = None            # (stile, livello)
         self.mezzo = False
+        self.bpm = 0.0               # tempo letto (le ballate lette a tempo doppio rallentano i passi)
 
     def scegli(self, stile, livello, motivo=""):
         """Nuovo gioco per stile e livello, diverso dagli ultimi usati."""
@@ -311,17 +328,22 @@ class Motore:
         self.p = parametri(nome, self.n, self.su, self.r)
         self.k = 0
         self.battiti_gioco = 0
-        sud = SUDDIVISIONI[livello]
-        self.passo_battiti = self.r.choice(sud)
-        if stile in ("CLASSICA", "LENTO") and self.passo_battiti < 2:
-            self.passo_battiti = 2
-        self.fade = self.r.choice(DISSOLVENZE[livello])
-        if self.passo_battiti <= 0.5:
-            self.fade = 0
-        self.frase = self.r.choice((self.varieta, self.varieta, self.varieta * 2)) if livello else self.varieta * 2
-        self.stato = (stile, livello)
+        self.adatta(stile, livello)
+        self.frase = (self.r.choice((self.varieta, self.varieta, self.varieta * 2)) if livello else self.varieta * 2) \
+            * FRASE_X.get(stile, 1) * (2 if stile in CALMI and self.bpm > 105 else 1)
         self.motivo = motivo
         return nome
+
+    def adatta(self, stile, livello):
+        """Passo e dissolvenza per stile e livello, senza cambiare gioco."""
+        sud = SUDDIVISIONI_STILE.get(stile, SUDDIVISIONI)[livello]
+        self.passo_battiti = self.r.choice(sud)
+        if stile in ("LENTO", "CLASSICA") and self.bpm > 105:
+            self.passo_battiti *= 2              # ballata letta a tempo doppio
+        self.fade = self.r.choice(DISSOLVENZE_STILE.get(stile, DISSOLVENZE)[livello])
+        if self.passo_battiti <= 0.5:
+            self.fade = 0
+        self.stato = (stile, livello)
 
     def celle(self, nc):
         f = CATALOGO[self.nome][0]
@@ -331,8 +353,13 @@ class Motore:
 
     def battito(self, stile, livello, nc, drop=False):
         """A ogni battito (e mezzo battito): -> nuove celle se è ora di un passo, altrimenti None."""
-        if self.stato != (stile, livello) or drop or self.nome is None:
-            self.scegli(stile, livello, "drop" if drop else "energia")
+        if drop or self.nome is None or (self.stato and self.stato[0] != stile):
+            self.scegli(stile, livello, "drop" if drop else "stile")
+        elif self.stato != (stile, livello):
+            if self.battiti_gioco >= ENERGIA_MIN_BATTITI and stile not in CALMI:
+                self.scegli(stile, livello, "energia")
+            else:
+                self.adatta(stile, livello)      # cambio d'energia appena dopo un cambio: solo il passo
         elif self.battiti_gioco >= self.frase:
             self.scegli(stile, livello, "frase")
         self.battiti_gioco += 0.5
@@ -341,6 +368,10 @@ class Motore:
         if half % max(1, round(pb * 2)) == 0:
             return self.celle(nc)
         return None
+
+    def colpo(self, nc):
+        """Un passo fuori dal battito (fill: la luce segue i colpi della batteria)."""
+        return self.celle(nc)
 
     def orologio(self, stile, livello, nc):
         """Senza battito (classica, attesa, battito spento): un passo ogni tanto, a tempo libero."""

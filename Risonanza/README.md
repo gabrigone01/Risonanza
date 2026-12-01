@@ -29,7 +29,8 @@ Due velocità, come servono alle luci:
 | **Stile** | **YAMNet** (rete di Google, Apache 2.0, in numpy puro: 2 ms a inferenza) su 1 s di audio ogni 0,5 s, generi AudioSet → 7 stili, più **voce e strumenti** (sotto), corretto da batteria/BPM e dai **bassi** misurati | primo stile in 2–3 s; cambio in ~2 s con isteresi |
 | **Bassi** | FFT lunga (~5 Hz di risoluzione) ogni 50 ms, sugli ultimi 8 s: peso dei bassi sul totale, quota di **sub-basso** (<60 Hz), **note del basso al secondo** | ~2 s |
 | **Voce, strumenti** | classi di YAMNet: canto, rap, coro; chitarra elettrica/acustica, piano, organo, archi, fiati, fisarmonica, contrabbasso, synth | come lo stile |
-| **Energia** calmo / medio / pieno | livello sul 1,5 s rispetto all'ultimo minuto della canzone; senza cassa = break | ~1 s |
+| **Energia** calmo / medio / pieno | volume **prima dell'autogain** (che appiattirebbe strofa e ritornello) su 0,6 s, ogni 0,1 s, rispetto all'ultimo minuto; un **salto di volume** ≥ 5 dB (ritornello → strofa) cambia subito; senza cassa = break; ogni livello resta almeno 2,5 s salvo salti e drop | salto ~0,5 s (prima 2–2,5 s); altri cambi 0,8 s nel pop, 1,2 s negli altri |
+| **Rullante**, **colpi**, **fill** | rullante = attacco insieme in 150–400 Hz e 1–5 kHz; colpi = attacchi in 50–5000 Hz (cassa, rullante, tom, senza i piatti); fill = colpi ≥ 3 nell'ultimo battito e 1,8× più fitti del groove degli ultimi 8 s, con batteria vera; "dopo fill" = l'1 della battuta in cui il fill sfocia | ~10 ms; fill dopo ⅓ di battito |
 | **Drop** | dal calmo al pieno con la cassa che rientra | immediato |
 | **Carattere** | classi *Happy/Exciting* contro *Sad/Tender/Scary/Angry* di YAMNet → tavolozza luminosa o intensa | primi 12 s del brano |
 
@@ -73,7 +74,16 @@ I colori non sono chaser fissi: il ponte decide passo dopo passo il colore di og
 (2 luminose + 2 intense, es. Dance: Neon, Arcobaleno, Laser, Inferno), alternate a ogni brano nuovo; dalla pagina si
 può fissarne una. **Strobo**: una battuta sul **drop** (dance, urban, pop), due battiti ogni 8 battute nel pieno della
 dance, colpi sugli accenti negli **assoli rock** più spinti; lampi sugli accenti nel pieno.
-**Dinamica**: gran master = luminosità × luce che segue la musica (pieno durante lampi e strobo).
+**Dinamica**: gran master = luminosità × luce che segue la musica (pieno durante lampi e strobo). La luce pulsa su
+cassa e rullante secondo lo stile: **Rock** un colpetto di luce su ogni cassa e rullante (scuro tra i colpi), Dance e
+Urban forte, Pop leggero, **Lento** quasi niente (respira col volume).
+
+**Batteria e fill**: durante un fill il gioco avanza **a ogni colpo** (la luce suona il fill); nel Rock (e nel pieno di
+Dance/Urban) il fill è **strobo** finché dura; sull'1 dopo il fill si **cambia gioco** (lampo nel Rock e nel Pop).
+
+**Calma dove serve**: Lento e Classica fanno un passo ogni 4–16 battiti (raddoppiato se il tempo è letto doppio), Pop
+ogni 1–8, con dissolvenze più morbide; nei lenti l'energia cambia solo passo e dissolvenza, non il gioco. Negli altri
+stili un cambio d'energia cambia gioco solo se quello in corso dura da almeno 4 battute.
 
 ## QLC+ (`risonanza/generator.py` → `Risonanza.qxw`)
 - 8 stili × 3 livelli: movimento delle teste (EFX entro i limiti, come in Chiaroscuro) + gobo/prismi.
