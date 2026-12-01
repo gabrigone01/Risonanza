@@ -1,0 +1,614 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Risonanza · impostazioni</title>
+<link rel="icon" href="/favicon.ico" sizes="any">
+<link rel="icon" type="image/png" href="/icon.png">
+<link rel="apple-touch-icon" href="/icon.png">
+<link rel="manifest" href="/manifest.webmanifest">
+<meta name="theme-color" content="#0d0f15">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Risonanza">
+<style>
+  :root {
+    --bg: #0d0f15; --panel: #151923; --panel2: #1d2230; --line: #2c3245;
+    --text: #e8ecf4; --muted: #9aa3b8; --dim: #687089; --ok: #5ee08a; --warn: #ffb547; --err: #ff5a5a; --accent: #3fd0ff;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: var(--bg); color: var(--text);
+    font: 14px/1.4 -apple-system, BlinkMacSystemFont, "Helvetica Neue", Arial, sans-serif; }
+  button, input, select { font: inherit; color: inherit; }
+  header { display: flex; align-items: center; gap: 16px; padding: 14px 20px; border-bottom: 1px solid var(--line); background: var(--panel); position: sticky; top: 0; z-index: 2; }
+  header h1 { font-size: 16px; margin: 0; font-weight: 700; }
+  header a { color: var(--muted); text-decoration: none; }
+  header a:hover { color: var(--text); }
+  header .sp { flex: 1; }
+  #msg { font-size: 13px; }
+  #msg.ok { color: var(--ok); } #msg.err { color: var(--err); }
+  main { display: grid; grid-template-columns: minmax(0, 1fr) 380px; gap: 18px; padding: 18px 20px 40px; max-width: 1400px; margin: 0 auto; }
+  section { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; }
+  h2 { font-size: 11px; letter-spacing: .14em; text-transform: uppercase; color: var(--muted); margin: 0 0 10px; font-weight: 600; display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+  h2 small { text-transform: none; letter-spacing: 0; font-weight: 400; color: var(--dim); }
+  .stack { display: flex; flex-direction: column; gap: 18px; }
+  .btn { border: 1px solid var(--line); background: var(--panel2); border-radius: 8px; padding: 6px 12px; cursor: pointer; }
+  .btn:hover { border-color: var(--muted); }
+  a.btn { color: var(--text); }
+  .vu { display: flex; gap: 6px; margin-top: 8px; }
+  .vu div { flex: 1; height: 8px; border-radius: 4px; background: rgba(255,255,255,.08); overflow: hidden; }
+  .vu i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, #5ee08a 0 70%, #ffb547 70% 90%, #ff5a5a 90%); transition: width .08s; }
+  .btn.primary { background: var(--accent); color: #0d0f15; border-color: var(--accent); font-weight: 700; padding: 8px 18px; }
+  .btn.primary:disabled { opacity: .5; cursor: wait; }
+  .btn.icon { padding: 4px 9px; }
+  input[type=text], input[type=number], input[type=search], select {
+    background: #0a0c12; border: 1px solid var(--line); border-radius: 7px; padding: 6px 8px; width: 100%; }
+  input:focus, select:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
+  label.f { display: flex; flex-direction: column; gap: 3px; font-size: 11px; color: var(--muted); }
+  /* anteprima fila */
+  /* anteprima = piccolo palco: corsia in alto (americana, fari appesi) e in basso (pavimento, fari a terra).
+     Trascinando un'icona: in orizzontale cambia la posizione nella fila, in verticale appende/appoggia. */
+  #strip { position: relative; display: grid; grid-template-rows: 104px 104px; grid-template-columns: repeat(var(--n, 1), minmax(84px, 1fr));
+    overflow-x: auto; touch-action: pan-x; border-radius: 10px; background: #07080d; }
+  .lane { grid-column: 1 / -1; position: relative; z-index: 0; pointer-events: none; }
+  .lane.top { grid-row: 1; background: linear-gradient(#0c0e14 0, #0c0e14 22px, #07080d 22px); border-top: 4px solid #3a3a3a; }
+  .lane.bottom { grid-row: 2; background: linear-gradient(#0a0c12, #0a0c12 66%, #0b0d13 66%); border-top: 1px dashed #262c3c; }
+  .lane span { position: absolute; left: 8px; font-size: 10px; letter-spacing: .1em; text-transform: uppercase; color: #4a5268; }
+  .lane span { top: 4px; }
+  .scroll-hint { display: none; text-align: center; margin-top: 4px; }
+  @media (max-width: 900px) { .scroll-hint { display: block; } }
+  .ghost { z-index: 1; border: 2px dashed var(--accent); border-radius: 8px; background: rgba(63,208,255,.08); display: none; margin: 4px; }
+  .pv { z-index: 2; min-width: 0; text-align: center; font-size: 11px; line-height: 1.2; color: var(--muted); padding: 4px 2px;
+    cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none; border-radius: 8px; align-self: end; }
+  .pv:hover { background: rgba(255,255,255,.05); }
+  .pv.hung { align-self: start; padding-top: 0; }
+  .pv .ico { height: 46px; display: flex; align-items: flex-end; justify-content: center; }
+  .pv .ico svg { width: 46px; height: 46px; }
+  .pv.hung .ico { align-items: flex-start; }
+  .pv.hung .ico svg { transform: scaleY(-1); }
+  .pv b { display: block; color: var(--text); font-weight: 600; white-space: normal; overflow-wrap: anywhere; margin: 2px 0; }
+  .pv small { display: block; font-size: 10px; color: var(--dim); }
+  .handle { cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none; }
+  .dragging { opacity: .35; }
+  body.is-dragging, body.is-dragging * { cursor: grabbing !important; }
+  .card.drop-before { box-shadow: 0 -3px 0 var(--accent); }
+  .card.drop-after { box-shadow: 0 3px 0 var(--accent); }
+  .pv.bad b { color: var(--err); }
+  /* schede */
+  #list { display: flex; flex-direction: column; gap: 8px; margin-top: 12px; }
+  .card { display: grid; grid-template-columns: 40px minmax(0, 1.2fr) minmax(0, 1.6fr) minmax(0, 1.1fr) 92px auto; gap: 10px; align-items: end;
+    background: var(--panel2); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; }
+  .card.bad { border-color: var(--err); }
+  .card .n { font-weight: 700; color: var(--muted); align-self: center; font-variant-numeric: tabular-nums; }
+  .card .model { font-size: 12px; color: var(--muted); align-self: center; }
+  .card .model b { color: var(--text); display: block; font-size: 13px; }
+  .card .acts { display: flex; gap: 4px; align-self: center; }
+  .card .mnt { grid-column: 2 / -1; display: flex; gap: 14px; align-items: center; flex-wrap: wrap; font-size: 12px; color: var(--muted); }
+  .card .mnt select { width: auto; padding: 3px 6px; }
+  .card .mnt label { display: flex; gap: 5px; align-items: center; cursor: pointer; }
+  .card .mnt input { accent-color: var(--accent); }
+  .card .pt { grid-column: 2 / -1; display: grid; grid-template-columns: 34px 1fr 74px 34px 1fr 74px auto; gap: 8px; align-items: center;
+    font-size: 12px; color: var(--muted); border-top: 1px solid var(--line); padding-top: 8px; margin-top: 2px; }
+  .card .pt .v { font-variant-numeric: tabular-nums; color: var(--text); white-space: nowrap; }
+  .dual { position: relative; height: 22px; }
+  .dual .track { position: absolute; left: 0; right: 0; top: 9px; height: 4px; border-radius: 2px; background: #0a0c12; }
+  .dual .sel { position: absolute; top: 9px; height: 4px; border-radius: 2px; background: var(--accent); }
+  .dual input { position: absolute; left: 0; top: 0; width: 100%; height: 22px; margin: 0; background: none; pointer-events: none;
+    -webkit-appearance: none; appearance: none; }
+  .dual input::-webkit-slider-runnable-track { background: none; height: 22px; }
+  .dual input::-webkit-slider-thumb { -webkit-appearance: none; pointer-events: auto; width: 16px; height: 16px; margin-top: 3px;
+    border-radius: 50%; background: var(--accent); border: 2px solid #0d0f15; cursor: grab; }
+  .dual input::-moz-range-thumb { pointer-events: auto; width: 14px; height: 14px; border-radius: 50%; background: var(--accent);
+    border: 2px solid #0d0f15; cursor: grab; }
+  .dual input::-moz-range-track { background: none; }
+  #simPlay.stop { background: #781414; border-color: #781414; color: #fff; }
+  .opts { display: flex; gap: 18px; flex-wrap: wrap; margin-top: 10px; font-size: 13px; }
+  .opts label { display: flex; gap: 6px; align-items: center; cursor: pointer; }
+  .opts input { accent-color: var(--accent); width: 16px; height: 16px; }
+  .card .range { font-size: 11px; color: var(--dim); margin-top: 2px; }
+  .card .bad-msg { grid-column: 2 / -1; color: var(--err); font-size: 12px; }
+  input[type=range] { accent-color: var(--accent); }
+  .empty { color: var(--dim); padding: 18px; text-align: center; border: 1px dashed var(--line); border-radius: 10px; }
+  /* libreria */
+  #results { max-height: 340px; overflow-y: auto; margin-top: 8px; display: flex; flex-direction: column; gap: 2px; }
+  .res { padding: 6px 8px; border-radius: 7px; cursor: pointer; display: flex; justify-content: space-between; gap: 8px; }
+  .res:hover, .res.sel { background: var(--panel2); }
+  .res small { color: var(--dim); white-space: nowrap; }
+  .res .tag { font-size: 10px; padding: 1px 6px; border-radius: 999px; background: var(--accent); color: #0d0f15; margin-left: 6px; }
+  #pick { margin-top: 10px; display: none; flex-direction: column; gap: 8px; border-top: 1px solid var(--line); padding-top: 10px; }
+  #pick .row { display: grid; grid-template-columns: 1fr 70px; gap: 8px; }
+  .hint { font-size: 12px; color: var(--dim); }
+  .row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  @media (max-width: 1000px) {
+    main { grid-template-columns: minmax(0, 1fr); }
+    h2 { flex-wrap: wrap; }
+    .card { grid-template-columns: 34px minmax(0, 1fr) minmax(0, 1fr); }
+    .card .pt { grid-template-columns: 34px minmax(0, 1fr) 74px; }
+    .card .pt button { grid-column: 1 / -1; justify-self: end; }
+    .card .model { grid-column: 2 / -1; }
+    .card .acts { grid-column: 1 / -1; justify-content: flex-end; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <a href="/">← Luci</a>
+  <h1>Impostazioni</h1>
+  <span class="sp"></span>
+  <span id="msg"></span>
+  <button class="btn primary" id="save">Salva e applica</button>
+</header>
+<main>
+  <div class="stack">
+    <section>
+      <h2>Fila di fari <small>come li vedi dal pubblico · trascina: ↔ posizione, ↕ appeso / a terra</small></h2>
+      <div id="strip"></div>
+      <div class="hint scroll-hint">← scorri la fila col dito per vedere tutti i fari →</div>
+      <div style="display:flex;gap:8px;margin-top:12px;align-items:center">
+        <button class="btn" id="auto-addr">Indirizzi in fila</button>
+        <span class="hint">assegna gli indirizzi DMX uno dopo l'altro a partire da 1, nell'ordine della fila</span>
+      </div>
+      <div class="opts" id="opts">
+        <label><input type="checkbox" id="optMove"> Le teste mobili si muovono nelle atmosfere</label>
+        <label><input type="checkbox" id="optGobo"> Usa gobo e prismi</label>
+      </div>
+      <div id="list"></div>
+    </section>
+  </div>
+  <div class="stack">
+    <section>
+      <h2>Aggiungi un faro <small>libreria di QLC+</small></h2>
+      <input type="search" id="q" placeholder="Cerca produttore o modello (es. vpar, beam, rgbw)…" autocomplete="off">
+      <div class="hint" id="qhint" style="margin-top:6px">Le tue fixture (cartella di QLC+) sono in cima.</div>
+      <div id="results"></div>
+      <div id="pick">
+        <div><b id="pName"></b><div class="hint" id="pType"></div></div>
+        <div class="row">
+          <label class="f">Modo<select id="pMode"></select></label>
+          <label class="f">Quanti<input type="number" id="pQty" min="1" max="32" value="1"></label>
+        </div>
+        <button class="btn primary" id="pAdd">Aggiungi in fondo alla fila</button>
+      </div>
+    </section>
+    <section>
+      <h2>Ingresso audio <small>la musica da ascoltare</small></h2>
+      <div class="row2">
+        <label class="f">Scheda audio<select id="audSel"></select></label>
+        <label class="f">Ingressi<select id="audCh"></select></label>
+      </div>
+      <div class="vu" id="vu"></div>
+      <div class="hint" id="audNow" style="margin-top:6px"></div>
+      <div class="hint" style="margin-top:4px">Collega l'uscita del mixer (o della console DJ) a un ingresso della scheda.
+        Stereo: gli ingressi vengono uniti. La <b>Sensibilità</b> nella pagina delle luci regola il guadagno (±18 dB).</div>
+    </section>
+    <section id="simSec">
+      <h2>Prova con un brano <small>senza scheda audio: le luci ascoltano un file</small></h2>
+      <div class="row2">
+        <label class="f">Brano<select id="simBrano"></select></label>
+        <label class="f">Aggiungi un brano<input type="file" id="simFile" accept="audio/*,.mp3,.wav,.m4a,.aif,.aiff,.flac,.ogg"></label>
+      </div>
+      <div class="opts" style="margin-top:8px"><label><input type="checkbox" id="simAscolta" checked> Fallo anche sentire (uscita audio del computer)</label></div>
+      <div style="display:flex;gap:10px;align-items:center;margin-top:10px">
+        <button class="btn primary" id="simPlay">▶ Play</button>
+        <button class="btn" id="simDel" title="togli il brano dalla lista">Togli</button>
+        <span class="hint" id="simNow">fermo</span>
+      </div>
+      <div class="hint" style="margin-top:6px">"Brani sintetici" sono pezzi generati al volo (dance, rock, urban, pop, lento,
+        acustico, classica) per provare battito ed energia. Mentre suona, la scheda audio non viene ascoltata.
+        Guarda le luci nella <a href="/" style="color:var(--accent)">pagina delle luci</a>.</div>
+    </section>
+    <section>
+      <h2>Programma</h2>
+      <label class="f">QLC+ 4<input type="text" id="qlcBin" placeholder="percorso di qlcplus (vuoto = automatico)"></label>
+      <div class="hint" id="qlcNow" style="margin-top:4px"></div>
+      <div class="opts" style="margin-top:10px"><label><input type="checkbox" id="optRete"> Controllo anche da tablet/telefono (rete locale)</label>
+        <label title="se QLC+ non parte in modalità nascosta sul tuo sistema"><input type="checkbox" id="optQlcWin"> Mostra la finestra di QLC+</label></div>
+      <div class="hint" id="reteNow" style="margin-top:4px"></div>
+      <div class="hint" id="datiNow" style="margin-top:8px"></div>
+      <h2 style="margin-top:14px">Configurazione <small>per portarla su un altro computer</small></h2>
+      <div style="display:flex;gap:8px;flex-wrap:wrap">
+        <a class="btn" href="/api/esporta" download style="text-decoration:none">Esporta (.zip)</a>
+        <label class="btn" style="cursor:pointer">Importa…<input type="file" id="impFile" accept=".zip,application/zip" hidden></label>
+      </div>
+      <div class="hint" style="margin-top:6px">Il file contiene la fila di fari, la scheda audio scelta e le fixture usate:
+        importandolo, le fixture che mancano vengono installate in QLC+ da sole.</div>
+    </section>
+    <section>
+      <h2>Uscita DMX</h2>
+      <div class="row2">
+        <label class="f">Interfaccia<select id="outPlugin">
+          <option value="DMX USB">DMX USB</option><option value="ArtNet">ArtNet</option>
+          <option value="E1.31">E1.31 (sACN)</option><option value="">Nessuna (prove)</option></select></label>
+        <label class="f">Linea<input type="number" id="outLine" min="0" max="32" value="0"></label>
+      </div>
+      <div class="hint" style="margin-top:6px">Tutti i fari sono sull'universo 1. La linea è il numero dell'interfaccia in QLC+ (di solito 0).</div>
+    </section>
+  </div>
+</main>
+
+<script>
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+let fari = [], uscita = {}, info = {};   // info: "produttore|modello" -> dati della fixture (modi)
+const key = f => f.produttore + "|" + f.modello;
+
+const ICON = {
+  par: '<svg viewBox="0 0 46 46"><path d="M8 44h30" stroke="#555" stroke-width="3"/><rect x="11" y="20" width="24" height="20" rx="3" fill="#222" stroke="#666"/><rect x="14" y="17" width="18" height="4" fill="#3fd0ff"/></svg>',
+  testa: '<svg viewBox="0 0 46 46"><rect x="9" y="38" width="28" height="7" rx="2" fill="#222" stroke="#666"/><rect x="11" y="18" width="4" height="20" fill="#444"/><rect x="31" y="18" width="4" height="20" fill="#444"/><rect x="15" y="12" width="16" height="18" rx="4" fill="#222" stroke="#666"/><rect x="18" y="9" width="10" height="4" fill="#3fd0ff"/></svg>',
+  barra: '<svg viewBox="0 0 46 46"><rect x="2" y="34" width="42" height="9" rx="2" fill="#222" stroke="#666"/><rect x="4" y="31" width="38" height="3" fill="#3fd0ff"/></svg>',
+  strobo: '<svg viewBox="0 0 46 46"><rect x="6" y="26" width="34" height="17" rx="2" fill="#222" stroke="#666"/><rect x="9" y="23" width="28" height="4" fill="#fff"/></svg>',
+};
+const forma = t => { t = (t || "").toLowerCase(); return /moving|scanner/.test(t) ? "testa" : /bar/.test(t) ? "barra" : /strobe/.test(t) ? "strobo" : "par"; };
+
+async function getInfo(f) {
+  const k = key(f);
+  if (!info[k]) {
+    const r = await fetch(`/api/fixture?produttore=${encodeURIComponent(f.produttore)}&modello=${encodeURIComponent(f.modello)}`);
+    info[k] = r.ok ? await r.json() : { modi: [], errore: true };
+  }
+  return info[k];
+}
+const modeOf = f => (info[key(f)]?.modi || []).find(m => m.nome === f.modo);
+const chans = f => modeOf(f)?.canali || 0;
+
+function problems() {
+  const used = {}, bad = {};
+  fari.forEach((f, i) => {
+    const n = chans(f), a = +f.indirizzo;
+    if (!modeOf(f)) { bad[i] = "fixture o modo non trovati nella libreria"; return; }
+    if (!(a >= 1) || a + n - 1 > 512) { bad[i] = `indirizzo fuori dall'universo (1–${513 - n})`; return; }
+    for (let c = a; c < a + n; c++) {
+      if (used[c] !== undefined) { bad[i] = `si sovrappone a “${fari[used[c]].nome}” sul canale ${c}`; bad[used[c]] ??= `si sovrappone a “${f.nome}”`; break; }
+      used[c] = i;
+    }
+  });
+  return bad;
+}
+
+function render() {
+  const bad = problems();
+  const st = $("strip");
+  st.style.setProperty("--n", Math.max(1, fari.length));
+  st.innerHTML = `<div class="lane top"><span>americana · appesi</span></div><div class="lane bottom"><span>pavimento · a terra</span></div>
+    <div class="ghost" id="ghost"></div>` + (fari.length ? fari.map((f, i) => {
+    const fo = info[key(f)]?.forma || "par";
+    return `<div class="pv ${bad[i] ? "bad" : ""} ${f.appeso ? "hung" : ""}" data-i="${i}" style="grid-column:${i + 1};grid-row:${f.appeso ? 1 : 2}"
+      title="trascina: a destra/sinistra cambia posizione, in alto lo appendi, in basso lo appoggi a terra"><div class="ico">${ICON[fo]}</div><b>${esc(f.nome)}</b><small>DMX ${f.indirizzo}</small></div>`;
+  }).join("") : '<div class="hint" style="grid-column:1;grid-row:2;z-index:2;padding:12px">Nessun faro: aggiungine dalla libreria a destra.</div>');
+  const L = $("list");
+  if (!fari.length) { L.innerHTML = '<div class="empty">La fila è vuota.</div>'; return; }
+  L.innerHTML = fari.map((f, i) => {
+    const inf = info[key(f)] || {}, m = modeOf(f), n = chans(f), a = +f.indirizzo;
+    const modes = (inf.modi || []).map(x => `<option ${x.nome === f.modo ? "selected" : ""} value="${esc(x.nome)}">${esc(x.nome)} · ${x.canali} ch</option>`).join("");
+    return `<div class="card ${bad[i] ? "bad" : ""}" data-i="${i}">
+      <div class="n handle" title="trascina per cambiare posizione">⠿ ${i + 1}</div>
+      <label class="f">Nome<input type="text" data-k="nome" value="${esc(f.nome)}"></label>
+      <div class="model"><b>${esc(f.modello)}</b>${esc(f.produttore)} · ${esc(inf.tipo || "")}${m ? " · colore " + ({ rgb: "RGB", cmy: "CMY", wheel: "ruota", dimmer: "solo dimmer" }[m.colore] || m.colore) : ""}</div>
+      <label class="f">Modo<select data-k="modo">${modes}</select></label>
+      <label class="f">Indirizzo<input type="number" min="1" max="512" data-k="indirizzo" value="${f.indirizzo}"><span class="range">${n ? `canali ${a}–${a + n - 1}` : ""}</span></label>
+      <div class="acts">
+        <button class="btn icon" data-act="left" title="sposta a sinistra" ${i === 0 ? "disabled" : ""}>←</button>
+        <button class="btn icon" data-act="right" title="sposta a destra" ${i === fari.length - 1 ? "disabled" : ""}>→</button>
+        <button class="btn icon" data-act="dup" title="duplica">⧉</button>
+        <button class="btn icon" data-act="del" title="togli">✕</button>
+      </div>
+      <div class="mnt">Montaggio
+        <select data-k="appeso"><option value="0" ${f.appeso ? "" : "selected"}>a terra (luce verso l'alto)</option>
+          <option value="1" ${f.appeso ? "selected" : ""}>appeso a testa in giù</option></select>
+        ${m && m.mobile ? `<label title="se la testa gira dalla parte sbagliata"><input type="checkbox" data-k="inverti_pan" ${f.inverti_pan ? "checked" : ""}> inverti pan</label>
+        <label title="se la testa sale invece di scendere"><input type="checkbox" data-k="inverti_tilt" ${f.inverti_tilt ? "checked" : ""}> inverti tilt</label>
+        <span class="hint">i limiti sono come li vede il pubblico${f.appeso ? ": pan e tilt vengono invertiti in automatico" : ""}</span>` : ""}
+      </div>
+      ${m && m.mobile ? `<div class="pt">
+        <span>Pan</span>${dual("pan", f)}<span class="v" data-v="pan">${f.pan_min}–${f.pan_max}%</span>
+        <span>Tilt</span>${dual("tilt", f)}<span class="v" data-v="tilt">${f.tilt_min}–${f.tilt_max}%</span>
+        <button class="btn icon" data-act="prova" title="la testa va nei 4 angoli dei limiti">Prova i 4 angoli</button>
+      </div>` : ""}
+      ${bad[i] ? `<div class="bad-msg">${esc(bad[i])}</div>` : ""}
+    </div>`;
+  }).join("");
+}
+
+function dual(axis, f) {
+  const lo = f[axis + "_min"], hi = f[axis + "_max"];
+  return `<div class="dual" data-axis="${axis}"><div class="track"></div><div class="sel" style="left:${lo}%;width:${hi - lo}%"></div>
+    <input type="range" min="0" max="100" value="${lo}" data-lim="${axis}_min"><input type="range" min="0" max="100" value="${hi}" data-lim="${axis}_max"></div>`;
+}
+// prova dal vivo: la testa va dove stai trascinando il limite (il ponte la rilascia da solo dopo qualche secondo)
+let tPos = 0, posBusy = false, posNext = null;
+function posiziona(f, pan, tilt) {
+  posNext = { azione: "posiziona", produttore: f.produttore, modello: f.modello, modo: f.modo, indirizzo: +f.indirizzo, pan, tilt,
+    appeso: !!f.appeso, inverti_pan: !!f.inverti_pan, inverti_tilt: !!f.inverti_tilt };
+  if (posBusy) return;
+  posBusy = true;
+  const send = () => { const b = posNext; posNext = null;
+    fetch("/api/cmd", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(b) })
+      .finally(() => { if (posNext) setTimeout(send, 40); else posBusy = false; }); };
+  send();
+}
+$("list").addEventListener("input", e => {
+  const k = e.target.dataset.lim; if (!k) return;
+  const card = e.target.closest(".card"), f = fari[+card.dataset.i], axis = k.split("_")[0];
+  let v = +e.target.value;
+  if (k.endsWith("_min") && v > f[axis + "_max"]) v = f[axis + "_max"];
+  if (k.endsWith("_max") && v < f[axis + "_min"]) v = f[axis + "_min"];
+  e.target.value = v; f[k] = v;
+  const d = e.target.closest(".dual"), sel = d.querySelector(".sel");
+  sel.style.left = f[axis + "_min"] + "%"; sel.style.width = (f[axis + "_max"] - f[axis + "_min"]) + "%";
+  card.querySelector(`[data-v="${axis}"]`).textContent = `${f[axis + "_min"]}–${f[axis + "_max"]}%`;
+  const pc = (f.pan_min + f.pan_max) / 2, tc = (f.tilt_min + f.tilt_max) / 2;
+  posiziona(f, axis === "pan" ? v : pc, axis === "tilt" ? v : tc);
+  setMsg("La testa si sposta mentre trascini · ricordati di salvare");
+});
+$("list").addEventListener("change", e => {
+  const card = e.target.closest(".card"), k = e.target.dataset.k; if (!card || !k) return;
+  const f = fari[+card.dataset.i];
+  f[k] = k === "indirizzo" ? +e.target.value : k === "appeso" ? e.target.value === "1"
+    : e.target.type === "checkbox" ? e.target.checked : e.target.value;
+  render(); setMsg("");
+});
+async function prova(f) {
+  const pts = [[f.pan_min, f.tilt_min], [f.pan_max, f.tilt_min], [f.pan_max, f.tilt_max], [f.pan_min, f.tilt_max],
+    [(f.pan_min + f.pan_max) / 2, (f.tilt_min + f.tilt_max) / 2]];
+  for (const [i, [p, t]] of pts.entries()) {
+    setMsg(i < 4 ? `“${f.nome}”: angolo ${i + 1} di 4 (pan ${p}%, tilt ${t}%)` : `“${f.nome}”: centro`);
+    posiziona(f, p, t);
+    await new Promise(r => setTimeout(r, 1600));
+  }
+  cmd({ azione: "rilascia" }); setMsg("Prova finita: la testa torna all'atmosfera");
+}
+const cmd = o => fetch("/api/cmd", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(o) });
+addEventListener("pagehide", () => navigator.sendBeacon && navigator.sendBeacon("/api/cmd", new Blob([JSON.stringify({ azione: "rilascia" })], { type: "application/json" })));
+$("list").addEventListener("input", e => { if (e.target.dataset.k === "nome") { fari[+e.target.closest(".card").dataset.i].nome = e.target.value; } });
+$("list").addEventListener("click", e => {
+  const b = e.target.closest("button[data-act]"); if (!b) return;
+  const i = +b.closest(".card").dataset.i, act = b.dataset.act;
+  if (act === "del") fari.splice(i, 1);
+  if (act === "left") [fari[i - 1], fari[i]] = [fari[i], fari[i - 1]];
+  if (act === "right") [fari[i + 1], fari[i]] = [fari[i], fari[i + 1]];
+  if (act === "prova") return prova(fari[i]);
+  if (act === "dup") { const c = { ...fari[i], nome: fari[i].nome + " (2)" }; fari.splice(i + 1, 0, c); c.indirizzo = nextAddr(); }
+  render(); setMsg("");
+});
+// ---- riordino con trascinamento (mouse e touch): icone dell'anteprima o maniglia ⠿ delle schede
+let drag = null;
+function clearDrop() { document.querySelectorAll(".drop-before,.drop-after").forEach(x => x.classList.remove("drop-before", "drop-after")); }
+function startDrag(e, i, kind) {
+  if (e.button !== undefined && e.button !== 0) return;
+  e.preventDefault();
+  drag = { i, kind, over: null, before: true, moved: false, x: e.clientX, y: e.clientY, col: i, hung: !!fari[i].appeso };
+  const sel = kind === "strip" ? `.pv[data-i="${i}"]` : `.card[data-i="${i}"]`;
+  document.querySelector(sel)?.classList.add("dragging");
+  addEventListener("pointermove", onDragMove); addEventListener("pointerup", onDragEnd); addEventListener("pointercancel", onDragEnd);
+}
+function onDragMove(e) {
+  if (!drag) return;
+  if (!drag.moved && Math.hypot(e.clientX - drag.x, e.clientY - drag.y) < 5) return;
+  drag.moved = true; document.body.classList.add("is-dragging");
+  if (drag.kind === "strip") {
+    // colonna sotto il puntatore = nuova posizione nella fila; metà alta = appeso, metà bassa = a terra
+    const st = $("strip"), r = st.getBoundingClientRect(), n = fari.length;
+    const colW = st.scrollWidth / n, x = e.clientX - r.left + st.scrollLeft;
+    drag.col = Math.max(0, Math.min(n - 1, Math.floor(x / colW)));
+    drag.hung = e.clientY < r.top + r.height / 2;
+    const g = $("ghost");
+    g.style.display = "block"; g.style.gridColumn = drag.col + 1; g.style.gridRow = drag.hung ? 1 : 2;
+    if (e.clientX < r.left + 30) st.scrollLeft -= 10; else if (e.clientX > r.right - 30) st.scrollLeft += 10;
+    return;
+  }
+  clearDrop();
+  const el = document.elementFromPoint(e.clientX, e.clientY)?.closest(".card");
+  if (!el) { drag.over = null; return; }
+  const r = el.getBoundingClientRect();
+  drag.over = +el.dataset.i;
+  drag.before = e.clientY < r.top + r.height / 2;
+  el.classList.add(drag.before ? "drop-before" : "drop-after");
+  if (e.clientY < 80) scrollBy(0, -12); else if (e.clientY > innerHeight - 60) scrollBy(0, 12);
+}
+function onDragEnd() {
+  removeEventListener("pointermove", onDragMove); removeEventListener("pointerup", onDragEnd); removeEventListener("pointercancel", onDragEnd);
+  document.body.classList.remove("is-dragging");
+  document.querySelectorAll(".dragging").forEach(x => x.classList.remove("dragging"));
+  clearDrop();
+  const d = drag; drag = null;
+  if ($("ghost")) $("ghost").style.display = "none";
+  if (!d || !d.moved) return;
+  let to;
+  if (d.kind === "strip") to = d.col;
+  else {
+    if (d.over === null) return;
+    to = d.over + (d.before ? 0 : 1);
+    if (to > d.i) to--;
+  }
+  const f = fari[d.i], wasHung = !!f.appeso;
+  if (to === d.i && (d.kind !== "strip" || d.hung === wasHung)) return;
+  fari.splice(d.i, 1); fari.splice(to, 0, f);
+  const parts = [];
+  if (to !== d.i) parts.push(`spostato in posizione ${to + 1}`);
+  if (d.kind === "strip" && d.hung !== wasHung) { f.appeso = d.hung; parts.push(d.hung ? "appeso all'americana" : "appoggiato a terra"); }
+  render();
+  setMsg(`“${f.nome}” ${parts.join(" e ")} · ricordati di salvare` + (to !== d.i ? " (gli indirizzi DMX non cambiano: “Indirizzi in fila” li rinumera)" : ""));
+}
+$("strip").addEventListener("pointerdown", e => { const el = e.target.closest(".pv"); if (el) startDrag(e, +el.dataset.i, "strip"); });
+$("list").addEventListener("pointerdown", e => { const h = e.target.closest(".handle"); if (h) startDrag(e, +h.closest(".card").dataset.i, "card"); });
+
+const nextAddr = () => fari.reduce((m, f) => Math.max(m, +f.indirizzo + chans(f)), 1);
+$("auto-addr").onclick = () => { let a = 1; for (const f of fari) { f.indirizzo = a; a += chans(f) || 1; } render(); setMsg(""); };
+
+// ---- libreria
+let selLib = null, tq = 0;
+async function search() {
+  const q = $("q").value.trim();
+  const r = await (await fetch("/api/libreria?q=" + encodeURIComponent(q))).json();
+  $("qhint").textContent = q ? (r.length ? `${r.length}${r.length >= 80 ? "+" : ""} risultati` : "Nessun risultato") : "Le tue fixture (cartella di QLC+). Scrivi per cercare in tutta la libreria.";
+  $("results").innerHTML = r.map((d, i) => `<div class="res" data-i="${i}"><span>${esc(d.manufacturer)} · <b>${esc(d.model)}</b>${d.source === "utente" ? '<span class="tag">tua</span>' : ""}</span><small>${esc(d.type)}</small></div>`).join("");
+  $("results").onclick = async e => {
+    const el = e.target.closest(".res"); if (!el) return;
+    document.querySelectorAll(".res.sel").forEach(x => x.classList.remove("sel")); el.classList.add("sel");
+    const d = r[+el.dataset.i]; selLib = { produttore: d.manufacturer, modello: d.model };
+    const inf = await getInfo(selLib);
+    $("pName").textContent = `${d.manufacturer} · ${d.model}`; $("pType").textContent = inf.tipo || "";
+    $("pMode").innerHTML = (inf.modi || []).map(m => `<option value="${esc(m.nome)}">${esc(m.nome)} · ${m.canali} ch · ${({ rgb: "RGB", cmy: "CMY", wheel: "ruota colori", dimmer: "solo dimmer" }[m.colore] || m.colore)}</option>`).join("");
+    $("pick").style.display = "flex";
+  };
+}
+$("q").addEventListener("input", () => { clearTimeout(tq); tq = setTimeout(search, 180); });
+$("pAdd").onclick = () => {
+  if (!selLib) return;
+  const qty = Math.max(1, Math.min(32, +$("pQty").value || 1)), modo = $("pMode").value;
+  const base = selLib.modello.length > 18 ? selLib.modello.slice(0, 18) : selLib.modello;
+  for (let k = 0; k < qty; k++) {
+    const f = { nome: `${base} ${fari.filter(x => x.modello === selLib.modello).length + 1}`, ...selLib, modo, indirizzo: 0,
+      pan_min: 35, pan_max: 65, tilt_min: 35, tilt_max: 65 };
+    fari.push(f); f.indirizzo = nextAddr();
+  }
+  render(); setMsg(`${qty} ${qty > 1 ? "fari aggiunti" : "faro aggiunto"}: ricordati di salvare`, "");
+};
+
+// ---- ingresso audio (lista dal ponte, in tempo reale)
+let midiState = { audioList: [], audioSel: {} }, audTouched = -1e9;
+function chOptions(n, sel) {
+  const o = [];
+  for (let i = 0; i < n; i++) o.push([[i], `${i + 1} (mono)`]);
+  for (let i = 0; i + 1 < n; i += 2) o.push([[i, i + 1], `${i + 1} + ${i + 2} (stereo)`]);
+  return o.map(([c, t]) => `<option value="${c.join(",")}" ${c.join(",") === (sel || []).join(",") ? "selected" : ""}>${t}</option>`).join("");
+}
+function renderAudio() {
+  const s = midiState, cur = (s.audioSel || {}).nome || "", list = s.audioList || [];
+  if (performance.now() - audTouched > 1500) {
+    const html = ['<option value="">Ingresso predefinito del sistema</option>'].concat(
+      [...new Set([...list.map(d => d.nome), ...(cur ? [cur] : [])])].map(n =>
+        `<option ${n === cur ? "selected" : ""} value="${esc(n)}">${esc(n)}${list.some(d => d.nome === n) ? "" : " (non collegata)"}</option>`)).join("");
+    if ($("audSel").dataset.h !== html) { $("audSel").innerHTML = html; $("audSel").dataset.h = html; $("audSel").value = cur; }
+    const dev = list.find(d => d.nome === cur) || list[0] || { canali: 2 };
+    const ch = chOptions(Math.max(1, dev.canali), (s.audioSel || {}).canali);
+    if ($("audCh").dataset.h !== ch) { $("audCh").innerHTML = ch; $("audCh").dataset.h = ch; }
+  }
+  const pk = s.picchi || [];
+  $("vu").innerHTML = pk.map(db => `<div><i style="width:${Math.max(0, Math.min(100, (db + 60) / 60 * 100))}%"></i></div>`).join("");
+  const I = s.ingresso || {};
+  $("audNow").innerHTML = (s.audio ? `In ascolto: ${esc(s.audio)}` : (s.audioErr ? "Problema: " + esc(s.audioErr) : "Nessun ingresso audio aperto."))
+    + (s.ingresso ? ` · picco ${I.picco.toFixed(1)} dBFS · guadagno ${I.auto ? "auto " : ""}${(I.gain + I.trim).toFixed(1)} dB`
+       + (I.clip ? ' · <b style="color:#ff4a4a">CLIPPA</b>' : "") : "");
+  renderBrani();
+}
+async function setAudio() {
+  audTouched = performance.now();
+  const r = await (await fetch("/api/audio", { method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ nome: $("audSel").value, canali: $("audCh").value.split(",").map(Number) }) })).json();
+  setMsg(r.ok ? "Ingresso audio salvato" : (r.errore || "errore"), r.ok ? "ok" : "err");
+}
+$("audSel").onchange = () => { $("audCh").dataset.h = ""; setAudio(); };
+$("audCh").onchange = setAudio;
+(function sse() {
+  const es = new EventSource("/eventi");
+  es.onmessage = e => { try { midiState = JSON.parse(e.data); renderAudio(); renderSim(); renderProg(); } catch (_) {} };
+  es.onerror = () => { es.close(); setTimeout(sse, 2000); };
+})();
+
+// ---- programma (percorso QLC+, rete): valgono dal prossimo avvio
+let progInit = false;
+function renderProg() {
+  const s = midiState;
+  if (!progInit && s.settings) {
+    progInit = true;
+    $("qlcBin").value = s.settings.qlc_bin || "";
+    $("optRete").checked = !!s.settings.rete;
+    $("optQlcWin").checked = !!s.settings.qlc_finestra;
+  }
+  $("qlcNow").textContent = s.qlcBin ? `In uso: ${s.qlcBin}` : "QLC+ 4 non trovato: installalo da www.qlcplus.org oppure indica il percorso.";
+  $("reteNow").textContent = s.rete ? `Dal tablet apri ${s.rete} (stessa rete Wi-Fi).` : "";
+  $("datiNow").textContent = s.dati ? `Dati e backup in: ${s.dati}` : "";
+}
+async function setting(nome, valore) {
+  const r = await (await fetch("/api/cmd", { method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ azione: "impostazione", nome, valore }) })).json();
+  setMsg(r.ok ? "Salvato: vale dal prossimo avvio di Risonanza" : (r.errore || "errore"), r.ok ? "ok" : "err");
+}
+$("qlcBin").addEventListener("change", () => setting("qlc_bin", $("qlcBin").value.trim()));
+$("optRete").addEventListener("change", () => setting("rete", $("optRete").checked));
+$("optQlcWin").addEventListener("change", () => setting("qlc_finestra", $("optQlcWin").checked));
+
+// ---- importa configurazione
+$("impFile").addEventListener("change", async () => {
+  const f = $("impFile").files[0]; if (!f) return;
+  if (!confirm(`Importare “${f.name}”? Sostituisce la fila di fari attuale (che resta nei backup).`)) { $("impFile").value = ""; return; }
+  setMsg("Importo la configurazione…");
+  try {
+    const r = await (await fetch("/api/importa", { method: "POST", headers: { "Content-Type": "application/zip" }, body: f })).json();
+    if (r.ok) {
+      setMsg(`Importata: ${r.fari} fari` + (r.installate && r.installate.length ? ` · fixture installate in QLC+: ${r.installate.join(", ")}` : ""), "ok");
+      setTimeout(() => location.reload(), 1800);
+    } else setMsg(r.errore || "errore", "err");
+  } catch (e) { setMsg("Importazione non riuscita", "err"); }
+  $("impFile").value = "";
+});
+
+// ---- prova con un brano
+let simOn = false, braniH = "";
+function renderBrani() {
+  const b = midiState.brani || [], cur = $("simBrano").value;
+  const html = b.map(n => `<option value="${esc(n)}">${esc(n)}</option>`).join("") + '<option value="">Brani sintetici (tutti gli stili)</option>';
+  if (html !== braniH) { braniH = html; $("simBrano").innerHTML = html; if (cur !== undefined && [...$("simBrano").options].some(o => o.value === cur)) $("simBrano").value = cur; }
+}
+function renderSim() {
+  const s = midiState.sim || {}; simOn = !!s.on;
+  $("simPlay").textContent = simOn ? "■ Stop" : "▶ Play";
+  $("simPlay").classList.toggle("stop", simOn);
+  $("simNow").textContent = simOn ? (s.n ? `suona: ${s.scenario}${s.tot > 1 ? ` (${s.n} di ${s.tot})` : ""}` : "si prepara…") : "fermo";
+}
+$("simPlay").onclick = async () => {
+  const b = $("simBrano").value;
+  const body = simOn ? { azione: "simula_stop" } : { azione: "simula", brano: b || null, durata: 30, ascolta: $("simAscolta").checked };
+  $("simPlay").disabled = true;
+  try { const r = await (await fetch("/api/cmd", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) })).json();
+        if (!r.ok) setMsg(r.errore || "errore", "err"); }
+  finally { $("simPlay").disabled = false; }
+};
+$("simDel").onclick = async () => {
+  const b = $("simBrano").value; if (!b) return;
+  await fetch("/api/cmd", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ azione: "togli_brano", brano: b }) });
+};
+$("simFile").onchange = async () => {
+  const f = $("simFile").files[0]; if (!f) return;
+  setMsg(`Carico “${f.name}”…`);
+  try {
+    const r = await (await fetch("/api/brano", { method: "POST", headers: { "X-Nome": encodeURIComponent(f.name) }, body: f })).json();
+    setMsg(r.ok ? `Brano aggiunto: ${r.nome}` : (r.errore || "errore"), r.ok ? "ok" : "err");
+    if (r.ok) setTimeout(() => { $("simBrano").value = r.nome; }, 400);
+  } catch (e) { setMsg("Caricamento non riuscito", "err"); }
+  $("simFile").value = "";
+};
+
+// ---- salva
+function setMsg(t, cls) { $("msg").textContent = t; $("msg").className = cls || ""; }
+$("save").onclick = async () => {
+  const bad = problems();
+  if (!fari.length) return setMsg("Aggiungi almeno un faro", "err");
+  if (Object.keys(bad).length) return setMsg("Correggi i fari segnati in rosso", "err");
+  $("save").disabled = true; setMsg("Genero il progetto e lo carico in QLC+…");
+  const body = { uscita: { plugin: $("outPlugin").value, linea: +$("outLine").value || 0 },
+    movimento: $("optMove").checked, gobo: $("optGobo").checked,
+    fari: fari.map(f => ({ nome: f.nome || f.modello, produttore: f.produttore, modello: f.modello, modo: f.modo, indirizzo: +f.indirizzo,
+      pan_min: +f.pan_min, pan_max: +f.pan_max, tilt_min: +f.tilt_min, tilt_max: +f.tilt_max,
+      appeso: !!f.appeso, inverti_pan: !!f.inverti_pan, inverti_tilt: !!f.inverti_tilt })) };
+  try {
+    const r = await (await fetch("/api/rig", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) })).json();
+    setMsg(r.ok ? "Fatto: fari aggiornati in QLC+" : (r.errore || "errore"), r.ok ? "ok" : "err");
+  } catch (e) { setMsg("Ponte non raggiungibile", "err"); }
+  $("save").disabled = false;
+};
+
+(async function init() {
+  const r = await (await fetch("/api/rig")).json();
+  uscita = r.uscita || {}; $("outPlugin").value = uscita.plugin ?? "DMX USB"; $("outLine").value = uscita.linea ?? 0;
+  $("optMove").checked = r.movimento !== false; $("optGobo").checked = r.gobo !== false;
+  fari = r.fari.map(f => ({ nome: f.nome, produttore: f.produttore, modello: f.modello, modo: f.modo, indirizzo: f.indirizzo,
+    pan_min: f.pan_min, pan_max: f.pan_max, tilt_min: f.tilt_min, tilt_max: f.tilt_max,
+    appeso: !!f.appeso, inverti_pan: !!f.inverti_pan, inverti_tilt: !!f.inverti_tilt }));
+  await Promise.all(fari.map(getInfo));
+  render(); search();
+})();
+</script>
+</body>
+</html>

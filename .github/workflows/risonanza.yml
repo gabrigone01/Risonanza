@@ -1,0 +1,66 @@
+# Costruisce l'app Risonanza per macOS (Apple Silicon), Windows e Linux (x86-64).
+# - A mano (Actions > Risonanza app > Run workflow): i pacchetti sono negli "Artifacts" dell'esecuzione.
+# - Con un tag "v1.2.3": crea anche la Release con i pacchetti allegati, sia con la versione nel nome
+#   sia con un nome fisso (es. Risonanza-macOS-arm64.dmg) usato dai link "ultima versione" del README.
+name: Risonanza app
+on:
+  workflow_dispatch: {}
+  push:
+    tags: ["v*"]
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, windows-latest, ubuntu-latest]   # etichette "latest": GitHub ritira le versioni vecchie
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Tk e PortAudio (Linux)
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y python3-tk tk libportaudio2
+      - name: Inno Setup (Windows)
+        if: runner.os == 'Windows'
+        run: choco install innosetup -y --no-progress
+      - name: Verifica dell'analisi (brani sintetici)
+        run: |
+          python -m pip install "numpy>=1.24"
+          python Risonanza/scripts/prova_audio.py
+      - name: Build
+        run: python Risonanza/app/build.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Risonanza-${{ matrix.os }}
+          path: Risonanza/release/*
+
+  release:
+    needs: build
+    if: ${{ !cancelled() && startsWith(github.ref, 'refs/tags/v') }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+      - name: Nomi fissi per i link "ultima versione"
+        run: |
+          mkdir -p out
+          for f in dist/*/*; do
+            cp "$f" out/
+            cp "$f" "out/$(basename "$f" | sed -E 's/-[0-9]+\.[0-9]+\.[0-9]+//')"
+          done
+          ls -la out
+      - uses: softprops/action-gh-release@v2
+        with:
+          name: Risonanza ${{ github.ref_name }}
+          files: out/*
+          body: |
+            Luci che seguono la musica. Richiede **QLC+ 4** (www.qlcplus.org).
+            - **macOS** (Apple Silicon): `.dmg` → trascina Risonanza in Applicazioni; la prima volta clic destro → Apri.
+              Al primo avvio macOS chiede il permesso del microfono (serve per qualsiasi ingresso audio).
+            - **Windows**: `Setup.exe` (o lo `.zip` portatile).
+            - **Linux**: estrai il `.tar.gz` ed esegui `./install.sh` (serve `libportaudio2`).

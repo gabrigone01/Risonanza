@@ -1,0 +1,16 @@
+# generati
+build/
+release/
+__pycache__/
+*.pyc
+*.autosave.qxw
+risonanza.log
+# dati di lavoro locali (quando si lancia dai sorgenti): fila di fari, impostazioni, progetto generato, backup
+/rig.json
+/impostazioni.json
+/Risonanza.qxw
+/vc_ids.json
+/fixture/
+/backup/
+/prove/
+/valuta_brani.json

@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Risonanza
+Comment=Luci che seguono il musica (QLC+ 4)
+Exec=@DIR@/Risonanza
+Icon=@DIR@/risonanza.png
+Terminal=false
+Categories=AudioVideo;Audio;Music;

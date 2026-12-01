@@ -1,0 +1,718 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Risonanza</title>
+<link rel="icon" href="/favicon.ico" sizes="any">
+<link rel="icon" type="image/png" href="/icon.png">
+<link rel="apple-touch-icon" href="/icon.png">
+<link rel="manifest" href="/manifest.webmanifest">
+<meta name="theme-color" content="#0d0f15">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Risonanza">
+<style>
+  :root {
+    --bg: #0d0f15; --panel: #151923; --panel2: #1d2230; --line: #2c3245;
+    --text: #e8ecf4; --muted: #9aa3b8; --dim: #687089; --ok: #5ee08a; --warn: #ffb547; --accent: #3fd0ff;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
+    font: 14px/1.35 -apple-system, BlinkMacSystemFont, "Segoe UI", "Helvetica Neue", Arial, sans-serif; }
+  body { display: flex; height: 100vh; overflow: hidden; }
+  button { font: inherit; color: inherit; cursor: pointer; }
+  #stage { position: relative; flex: 1; min-width: 0; container-type: inline-size; }
+  canvas { display: block; width: 100%; height: 100%; }
+  /* barra in cima al palco: come stai suonando (a sinistra) e stato (a destra) */
+  #topbar { position: absolute; left: 0; right: 0; top: 0; overflow: hidden; display: flex; gap: 12px; align-items: center; padding: 7px 12px;
+    background: linear-gradient(rgba(8,10,16,.94), rgba(8,10,16,.55)); font-size: 11px; color: var(--muted); }
+  .mini { width: 74px; flex: none; }
+  .mini .l { display: flex; justify-content: space-between; gap: 4px; white-space: nowrap; }
+  .mini .l b { color: var(--text); font-weight: 600; font-variant-numeric: tabular-nums; }
+  .bar { height: 5px; border-radius: 3px; background: rgba(255,255,255,.08); overflow: hidden; margin-top: 3px; }
+  .bar i { display: block; height: 100%; width: 0; border-radius: 3px; background: var(--muted); transition: width .12s linear; }
+  .chip { font-size: 11px; padding: 2px 8px; border-radius: 999px; background: var(--panel2); color: var(--dim); border: 1px solid var(--line); white-space: nowrap; }
+  .chip.on { color: #0d0f15; background: var(--warn); border-color: var(--warn); }
+  #topbar .sp { flex: 1; }
+  .st { display: flex; gap: 10px; align-items: center; white-space: nowrap; }
+  .st { flex: none; }
+  .st .nm { max-width: 170px; overflow: hidden; text-overflow: ellipsis; display: inline-block; vertical-align: bottom; }
+  #topbar a { color: var(--text); text-decoration: none; padding: 3px 9px; border-radius: 8px; background: var(--panel2);
+    border: 1px solid var(--line); white-space: nowrap; }
+  #topbar a:hover { border-color: var(--muted); }
+  #banner { position: absolute; left: 50%; bottom: 30%; transform: translateX(-50%); padding: 8px 16px;
+    border-radius: 999px; background: rgba(0,0,0,.7); color: var(--warn); font-size: 13px; display: none; white-space: nowrap; }
+  .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--dim); margin-right: 4px; }
+  .dot.ok { background: var(--ok); box-shadow: 0 0 6px var(--ok); }
+  @container (max-width: 1100px) { .mini.opt2 { display: none; } }
+  @container (max-width: 980px) { #cTav { display: none; } }
+  @container (max-width: 880px) { .mini.opt { display: none; } }
+  @container (max-width: 700px) { .st .lbl { display: none; } .st .nm { max-width: 80px; } }
+  @container (max-width: 560px) { .mini { display: none; } #cDrop { display: none; } }
+
+  aside { width: 440px; flex: none; background: var(--panel); border-left: 1px solid var(--line);
+    padding: 12px 14px 16px; display: flex; flex-direction: column; gap: 12px; overflow-y: auto; }
+  h2 { font-size: 11px; letter-spacing: .14em; text-transform: uppercase; color: var(--muted); margin: 0 0 6px; font-weight: 600;
+    display: flex; justify-content: space-between; align-items: baseline; }
+  h2 small { letter-spacing: 0; text-transform: none; font-weight: 400; color: var(--dim); }
+  .now { display: grid; grid-template-columns: 1fr auto; gap: 8px; align-items: stretch; }
+  #moodBox { border-radius: 12px; padding: 8px 12px; background: var(--panel2); border: 1px solid var(--line); transition: background .8s, color .8s; }
+  #moodName { font-size: 22px; font-weight: 700; line-height: 1.1; }
+  #moodHint { font-size: 12px; opacity: .85; }
+  .btn { border: 1px solid var(--line); background: var(--panel2); border-radius: 10px; padding: 8px 10px; text-align: left;
+    position: relative; transition: transform .05s, box-shadow .2s, border-color .2s; user-select: none; -webkit-user-select: none; }
+  .btn:active { transform: scale(.98); }
+  .btn kbd, .mhead kbd { position: absolute; right: 7px; top: 6px; font: 600 10px/1 ui-monospace, Menlo, Consolas, monospace; opacity: .6; }
+  .btn.on { border-color: #fff; box-shadow: 0 0 0 2px rgba(255,255,255,.85), 0 0 18px rgba(255,255,255,.25); }
+  #auto { width: 112px; text-align: center; font-weight: 700; font-size: 13px; padding: 8px; }
+  #auto.on { background: var(--accent); color: #06121a; border-color: var(--accent); box-shadow: 0 0 16px rgba(63,208,255,.45); }
+  #auto small { display: block; font-weight: 400; font-size: 11px; opacity: .8; }
+  .grid2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+  .grid3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+  .grid4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+  .grid6 { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 5px; }
+  /* atmosfera: titolo (variante 1) + tre varianti */
+  .mcard { border-radius: 10px; padding: 6px 7px 7px; border: 1px solid transparent; transition: box-shadow .2s, border-color .2s; }
+  .mcard.on { border-color: #fff; box-shadow: 0 0 0 2px rgba(255,255,255,.85), 0 0 18px rgba(255,255,255,.25); }
+  .mhead { all: unset; display: block; position: relative; cursor: pointer; font-weight: 700; font-size: 14px; padding-right: 16px;
+    width: 100%; box-sizing: border-box; }
+  .mhead span { display: block; font-weight: 400; font-size: 10.5px; opacity: .8; }
+  .vars { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; margin-top: 5px; }
+  .tavs { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 3px; margin-top: 4px; }
+  .tavs button { all: unset; cursor: pointer; font-size: 9px; line-height: 1.1; padding: 2px 3px 3px; border-radius: 5px;
+    background: rgba(0,0,0,.25); border: 1px solid transparent; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  .tavs button i { display: flex; height: 5px; border-radius: 2px; overflow: hidden; margin-top: 2px; }
+  .tavs button i u { flex: 1; }
+  .tavs button.on { border-color: #fff; background: rgba(255,255,255,.14); font-weight: 700; }
+  .tavs button.forz { box-shadow: inset 0 0 0 1px var(--warn); }
+  .gioco { display: grid; grid-template-columns: 1fr auto; gap: 6px; align-items: center; }
+  #gNome { font-size: 17px; font-weight: 700; }
+  #gInfo { font-size: 11px; color: var(--muted); }
+  select { background: var(--panel2); color: var(--text); border: 1px solid var(--line); border-radius: 8px; padding: 5px; font: inherit; font-size: 12px; }
+  .mcard { color: #fff; }
+  .vars button { min-width: 0; min-height: 24px !important; font-size: 10px; line-height: 1.15; padding: 3px 2px; border-radius: 6px; min-height: 30px;
+    background: rgba(0,0,0,.2); border: 1px solid rgba(255,255,255,.12); white-space: normal; overflow-wrap: normal; hyphens: manual; }
+  .vars button.on { background: rgba(255,255,255,.92); color: #0d0f15; border-color: #fff; font-weight: 700; }
+  .col { min-height: 36px; font-size: 12px; font-weight: 600; padding: 5px 14px 5px 7px; line-height: 1.15; }
+  .col kbd { top: 4px; right: 3px; font-size: 9px; }
+  .mom { min-height: 44px; font-size: 12px; font-weight: 700; padding: 6px 14px 6px 8px; }
+  .mom span { display: block; font-weight: 400; font-size: 10px; opacity: .8; }
+  .toggle { display: flex; align-items: center; gap: 8px; font-size: 13px; padding-right: 18px; }
+  .toggle i { width: 30px; height: 17px; border-radius: 9px; background: #0a0c12; border: 1px solid var(--line); position: relative; flex: none; transition: background .2s; }
+  .toggle i::after { content: ""; position: absolute; left: 2px; top: 2px; width: 11px; height: 11px; border-radius: 50%; background: var(--dim); transition: left .2s, background .2s; }
+  .toggle.on i { background: var(--accent); border-color: var(--accent); }
+  .toggle.on i::after { left: 15px; background: #0d0f15; }
+  .range { display: grid; grid-template-columns: 90px 1fr 40px; gap: 8px; align-items: center; font-size: 12px; margin-top: 6px; }
+  .range span:first-child { color: var(--muted); }
+  .range span:last-child { text-align: right; font-variant-numeric: tabular-nums; }
+  input[type=range] { width: 100%; accent-color: var(--accent); }
+  .fx { min-height: 44px; font-weight: 700; font-size: 13px; text-align: center; }
+  .fx span { display: block; font-weight: 400; font-size: 10px; opacity: .7; }
+  .gen { display: grid; grid-template-columns: 70px 1fr 34px; gap: 2px 8px; align-items: center; font-size: 11.5px; }
+  .gen span:first-child { color: var(--muted); }
+  .gen span:last-child { text-align: right; font-variant-numeric: tabular-nums; color: var(--dim); }
+  .gen .bar { margin: 0; height: 7px; }
+  .gen .win span:first-child { color: var(--text); font-weight: 700; }
+  .sento { display: grid; grid-template-columns: 70px 1fr; gap: 2px 8px; margin-top: 8px; font-size: 11.5px; }
+  .sento span:nth-child(odd) { color: var(--muted); }
+  .sento span:nth-child(even) { color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #cDrop { display: none; }
+  .ing { display: grid; grid-template-columns: 1fr auto; gap: 6px 10px; align-items: center; }
+  .meter { position: relative; height: 16px; border-radius: 5px; overflow: hidden;
+    background: linear-gradient(90deg, #12301f 0 70%, #3a3112 70% 90%, #3a1515 90%); }
+  .meter i { position: absolute; left: 0; top: 0; bottom: 0; width: 0; transition: width .08s linear;
+    background: linear-gradient(90deg, #2fbf6a 0, #5ee08a 70%, #ffb547 70%, #ffb547 90%, #ff4a4a 90%);
+    background-size: var(--mw, 100%) 100%; }
+  .meter b { position: absolute; top: 0; bottom: 0; width: 2px; background: #fff; left: 0; transition: left .05s; }
+  .meter u { position: absolute; top: 0; bottom: 0; width: 1px; background: rgba(255,255,255,.25); }
+  .scala { position: relative; height: 11px; font-size: 9px; color: var(--dim); margin-top: 2px; }
+  .scala span { position: absolute; transform: translateX(-50%); }
+  .scala span:first-child { transform: none; } .scala span:last-child { transform: translateX(-100%); }
+  #clip { font: 700 11px/1 ui-monospace, Menlo, monospace; padding: 4px 8px; border-radius: 6px; background: #2a1414; color: #6b3a3a; }
+  #clip.on { background: #ff2a2a; color: #fff; box-shadow: 0 0 12px #ff2a2a; }
+  #ingInfo { font-size: 12px; color: var(--muted); }
+  #ingInfo b { color: var(--text); font-variant-numeric: tabular-nums; }
+  #cDrop.drop { display: inline; }
+  #gCambia { padding-right: 22px; }
+  .chip.drop { color: #fff; background: #c0285a; border-color: #ff5a8a; }
+  .fx.held { box-shadow: 0 0 0 2px #fff, 0 0 26px rgba(255,240,210,.8); }
+  @media (max-width: 1000px) {
+    body { flex-direction: column; height: auto; overflow: auto; }
+    #stage { height: 58vh; flex: none; }
+    aside { width: auto; border-left: 0; border-top: 1px solid var(--line); }
+    .mini:nth-child(n+4) { display: none; }
+  }
+</style>
+</head>
+<body>
+<div id="stage">
+  <canvas id="c"></canvas>
+  <div id="topbar">
+    <div class="mini"><div class="l">Livello <b id="tDb">–</b></div><div class="bar"><i id="mDb"></i></div></div>
+    <div class="mini"><div class="l">BPM <b id="tBpm">–</b></div><div class="bar"><i id="mBpm"></i></div></div>
+    <div class="mini opt"><div class="l">Batteria <b id="tBat">–</b></div><div class="bar"><i id="mBat"></i></div></div>
+    <div class="mini opt2"><div class="l">Energia <b id="tLiv">–</b></div><div class="bar"><i id="mLiv"></i></div></div>
+    <div class="mini"><div class="l">Luce <b id="tDyn">0%</b></div><div class="bar"><i id="mDyn"></i></div></div>
+    <span class="chip" id="cTav">–</span><span class="chip" id="cDrop">DROP</span>
+    <span class="sp"></span>
+    <div class="st">
+      <span title="Ingresso audio"><span class="dot" id="dAud"></span><span class="nm" id="tAud">audio</span></span>
+      <span><span class="dot" id="dQlc"></span><span id="tQlc">QLC+</span></span>
+      <a href="/config#simSec" id="simBadge" style="display:none;background:#781414;border-color:#9a2a22">▶ prova</a>
+      <a href="/config" title="Impostazioni">⚙<span class="lbl"> Impostazioni</span></a>
+    </div>
+  </div>
+  <div id="banner"></div>
+</div>
+
+<aside>
+  <section>
+    <h2>Ingresso audio <small id="ingNome">–</small></h2>
+    <div class="ing">
+      <div><div class="meter" id="meter"><i id="mRms"></i><b id="mPk"></b><u style="left:70%"></u><u style="left:90%"></u></div>
+        <div class="scala"><span style="left:0">-60</span><span style="left:30%">-42</span><span style="left:60%">-24</span><span style="left:80%">-12</span><span style="left:90%">-6</span><span style="left:100%">0</span></div></div>
+      <span id="clip" title="campioni a fondo scala negli ultimi 2 s: abbassa il volume della sorgente">CLIP</span>
+    </div>
+    <div class="ing" style="margin-top:6px">
+      <div id="ingInfo">–</div>
+      <button class="btn toggle" id="sw_ag" style="padding:5px 8px 5px 8px"><i></i>Autogain</button>
+    </div>
+  </section>
+  <section>
+    <h2>Stile <small>tasti 1–8 · calmo / medio / pieno · 4 tavolozze</small></h2>
+    <div class="now">
+      <div id="moodBox"><div id="moodName">—</div><div id="moodHint">in attesa del ponte…</div></div>
+      <button class="btn" id="auto">AUTO<small>la musica sceglie</small><kbd>A</kbd></button>
+    </div>
+    <div class="grid2" id="moods" style="margin-top:8px"></div>
+  </section>
+  <section>
+    <h2>Gioco di luce <small>cambia da solo a ogni frase</small></h2>
+    <div class="gioco">
+      <div><div id="gNome">—</div><div id="gInfo"></div></div>
+      <button class="btn" id="gCambia" title="un altro gioco adesso">⟳ Cambia<kbd>L</kbd></button>
+    </div>
+    <label class="range"><span>Fissa</span><select id="gFissa"><option value="">automatico (sempre diverso)</option></select><span></span></label>
+    <label class="range"><span>Cambia ogni</span><input type="range" id="gVar" min="0" max="3" step="1"><span id="tVar"></span></label>
+  </section>
+  <section>
+    <h2>Cosa sento <small id="kGen">stile riconosciuto</small></h2>
+    <div class="gen" id="gen"></div>
+    <div class="sento" id="sento"></div>
+  </section>
+  <section>
+    <h2>Momenti <small id="kMom"></small></h2>
+    <div class="grid3" id="momenti"></div>
+  </section>
+  <section>
+    <h2>Colori fissi <small id="kCol"></small></h2>
+    <div class="grid6" id="colors"></div>
+  </section>
+  <section>
+    <h2>La musica</h2>
+    <div class="grid3">
+      <button class="btn toggle" id="sw_luce"><i></i>Luce segue la musica<kbd>S</kbd></button>
+      <button class="btn toggle" id="sw_battito"><i></i>Colori sul battito<kbd>D</kbd></button>
+      <button class="btn toggle" id="sw_lampi"><i></i>Lampi e drop<kbd>H</kbd></button>
+    </div>
+    <label class="range" title="ritocco a mano sul guadagno (±12 dB, si somma all'autogain)"><span>Sensibilità</span><input type="range" id="sens" min="0" max="255"><span id="tSens"></span></label>
+    <label class="range"><span>Luminosità</span><input type="range" id="lum" min="0" max="255"><span id="tLum"></span></label>
+  </section>
+  <section>
+    <h2>Effetti <small>lampo e strobo: tieni premuto</small></h2>
+    <div class="grid4">
+      <button class="btn fx" id="fx_lampo" style="background:#fae6be;color:#0d0f15">LAMPO<span>J</span></button>
+      <button class="btn fx" id="fx_strobo" style="background:#e1ded7;color:#0d0f15">STROBO<span>K</span></button>
+      <button class="btn fx" id="fx_blackout" style="background:#46464c">BLACKOUT<span>B</span></button>
+      <button class="btn fx" id="fx_stop" style="background:#781414">STOP<span>0 · sfuma 3 s</span></button>
+    </div>
+  </section>
+</aside>
+
+<script>
+const LIV = ["calmo", "medio", "pieno"];
+const $ = id => document.getElementById(id);
+const rgb = (c, a = 1) => `rgba(${c[0]|0},${c[1]|0},${c[2]|0},${a})`;
+const lum = c => 0.299*c[0] + 0.587*c[1] + 0.114*c[2];
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+function cmd(o) { return fetch("/api/cmd", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(o) }).catch(() => {}); }
+
+// ---- pulsanti: costruiti dalla descrizione della console (vc_ids.json, generata con il progetto)
+let META = { moods: [], colori: [], momenti: [] }, MOODS = {};
+const KEYMAP = {};
+async function loadConsole() {
+  try { META = await (await fetch("/api/console")).json(); } catch (_) { return setTimeout(loadConsole, 1500); }
+  MOODS = {}; for (const m of META.moods) MOODS[m.key] = m;
+  const box = $("moods"); box.innerHTML = "";
+  for (const m of META.moods) {
+    const card = document.createElement("div");
+    card.className = "mcard"; card.id = "m_" + m.key;
+    card.style.background = `linear-gradient(135deg, ${rgb(m.ui, .55)}, ${rgb(m.ui, .14)})`; card.style.borderColor = rgb(m.ui, .5);
+    const vb = i => `<button data-v="${i}">${esc(m.varianti[i])}</button>`;
+    const tb = t => `<button data-t="${t}" title="tavolozza ${t + 1}: ${esc(m.tavolozze[t].join(", "))} (clic: fissala, di nuovo: automatica)">${esc(m.nomi_tavolozze[t])}<i>${m.colori_tavolozze[t].map(c => `<u style="background:${rgb(c)}"></u>`).join("")}</i></button>`;
+    card.innerHTML = `<button class="mhead">${esc(m.caption)}<span>${esc(m.hint)}</span><kbd>${esc(m.keych)}</kbd></button>
+      <div class="vars">${m.varianti.map((_, i) => vb(i)).join("")}</div>
+      <div class="tavs">${m.nomi_tavolozze.map((_, t) => tb(t)).join("")}</div>`;
+    card.querySelectorAll(".tavs button").forEach(b => b.onclick = () =>
+      cmd({ azione: "tavolozza", valore: S.tavForzata === +b.dataset.t ? null : +b.dataset.t }));
+    card.querySelector(".mhead").onclick = () => cmd({ azione: "mood", nome: m.key, variante: 1 });
+    card.querySelectorAll(".vars button").forEach(b => b.onclick = () => cmd({ azione: "mood", nome: m.key, variante: +b.dataset.v }));
+    box.appendChild(card);
+    KEYMAP[m.keych] = () => cmd({ azione: "mood", nome: m.key, variante: 1 });
+  }
+  $("momenti").innerHTML = ""; $("colors").innerHTML = "";
+  for (const mo of META.momenti) {
+    const b = document.createElement("button");
+    b.className = "btn mom"; b.id = "mo_" + mo.nome;
+    b.style.background = rgb(mo.ui); b.style.color = lum(mo.ui) > 140 ? "#0d0f15" : "#fff";
+    b.innerHTML = `${esc(mo.nome)}<span>${esc(mo.hint)}</span><kbd>${esc(mo.key)}</kbd>`;
+    b.onclick = () => cmd({ azione: "momento", nome: mo.nome });
+    $("momenti").appendChild(b);
+    KEYMAP[mo.key.toLowerCase()] = () => b.click();
+  }
+  for (const c of META.colori) {
+    const b = document.createElement("button");
+    b.className = "btn col"; b.id = "c_" + c.nome;
+    b.style.background = rgb(c.ui); b.style.color = lum(c.ui) > 140 ? "#0d0f15" : "#fff";
+    b.innerHTML = `${esc(c.nome)}${c.key ? `<kbd>${esc(c.key)}</kbd>` : ""}`;
+    b.onclick = () => cmd({ azione: "colore", nome: c.nome });
+    $("colors").appendChild(b);
+    if (c.key) KEYMAP[c.key.toLowerCase()] = () => b.click();
+  }
+  $("kMom").textContent = META.momenti.map(m => m.key).join(" ");
+  $("kCol").textContent = "tasti " + META.colori.filter(c => c.key).map(c => c.key).join(" ");
+  onState();
+}
+loadConsole();
+
+$("auto").onclick = () => cmd({ azione: "interruttore", nome: "auto" });
+$("sw_luce").onclick = () => cmd({ azione: "interruttore", nome: "luce" });
+$("sw_lampi").onclick = () => cmd({ azione: "interruttore", nome: "lampi" });
+$("sw_battito").onclick = () => cmd({ azione: "interruttore", nome: "battito" });
+$("fx_blackout").onclick = () => cmd({ azione: "blackout" });
+$("fx_stop").onclick = () => cmd({ azione: "stop" });
+function hold(id, name) {
+  const el = $(id); let on = false;
+  const set = v => { if (v === on) return; on = v; el.classList.toggle("held", v); cmd({ azione: "tieni", nome: name, on: v }); };
+  el.addEventListener("pointerdown", e => { el.setPointerCapture(e.pointerId); set(true); });
+  el.addEventListener("pointerup", () => set(false));
+  el.addEventListener("pointercancel", () => set(false));
+  return set;
+}
+const holdLampo = hold("fx_lampo", "lampo"), holdStrobo = hold("fx_strobo", "strobo");
+let editing = {};
+for (const [id, name] of [["sens", "sensibilita"], ["lum", "luminosita"]]) {
+  const el = $(id); let t = 0;
+  el.addEventListener("input", () => {
+    editing[id] = performance.now();
+    $(id === "sens" ? "tSens" : "tLum").textContent = Math.round(el.value / 2.55) + "%";
+    clearTimeout(t); t = setTimeout(() => cmd({ azione: "valore", nome: name, valore: +el.value }), 40);
+  });
+}
+
+// ---- ingresso
+$("sw_ag").onclick = () => cmd({ azione: "autogain", valore: !(S.ingresso && S.ingresso.auto) });
+$("clip").onclick = () => cmd({ azione: "clip_reset" });
+const pos = db => Math.max(0, Math.min(100, (db + 60) / 60 * 100));   // -60..0 dBFS
+
+// ---- gioco
+const VAR = [4, 8, 16, 32];
+const nomeGioco = n => (n || "—").replace(/_/g, " ").replace(/^./, c => c.toUpperCase());
+$("gCambia").onclick = () => cmd({ azione: "gioco" });
+$("gFissa").onchange = e => cmd({ azione: "gioco", fissa: e.target.value });
+$("gVar").oninput = e => { editing.gVar = performance.now(); $("tVar").textContent = VAR[+e.target.value] + " batt.";
+  cmd({ azione: "gioco", varieta: VAR[+e.target.value] }); };
+KEYMAP.l = () => $("gCambia").click();
+
+// ---- tastiera (come in QLC+)
+Object.assign(KEYMAP, { a: () => $("auto").click(), s: () => $("sw_luce").click(), d: () => $("sw_battito").click(),
+  h: () => $("sw_lampi").click(),
+  b: () => $("fx_blackout").click(), "0": () => $("fx_stop").click() });
+addEventListener("keydown", e => {
+  if (e.metaKey || e.ctrlKey || e.altKey || e.repeat || /INPUT|SELECT|TEXTAREA/.test(e.target.tagName)) return;
+  const k = e.key.toLowerCase();
+  if (k === "j") return holdLampo(true);
+  if (k === "k") return holdStrobo(true);
+  if (KEYMAP[k]) { KEYMAP[k](); e.preventDefault(); }
+});
+addEventListener("keyup", e => { const k = e.key.toLowerCase(); if (k === "j") holdLampo(false); if (k === "k") holdStrobo(false); });
+addEventListener("blur", () => { holdLampo(false); holdStrobo(false); });
+
+// ---- stato dal ponte
+let S = { fx: [], mood: "ATTESA", spettro: [] }, lastMsg = 0, rig = { fari: [] }, rigVer = -1;
+function connect() {
+  const es = new EventSource("/eventi");
+  es.onmessage = e => { try { S = JSON.parse(e.data); lastMsg = performance.now(); onState(); } catch (_) {} };
+  es.onerror = () => { es.close(); setTimeout(connect, 1500); };
+}
+connect();
+async function loadRig() { try { rig = await (await fetch("/api/rig")).json(); loadConsole(); } catch (_) {} }
+
+let beatFlash = 0, beatPos = -1, lastBeatN = 0, dropAt = -1e9;
+// cascata dei giochi: storia dei colori di ogni faro (una riga ogni aggiornamento, ~20 al secondo)
+const cas = document.createElement("canvas"), cctx = cas.getContext("2d");
+let casCols = [], CAS_ROW = 2;
+// linea del tempo del brano: un campione ogni 250 ms, ultimi 90 s
+const TL = [], TL_S = 90, TL_DT = 0.25; let tlLast = 0, lastGioco = null, tlDrop = false;
+function onState() {
+  if (S.rigVer !== undefined && S.rigVer !== rigVer) { rigVer = S.rigVer; loadRig(); }
+  for (const p of (S.battiti || [])) { beatFlash = performance.now(); beatPos = p; }
+  if (S.drop) { dropAt = performance.now(); tlDrop = true; }
+  if (cas.width > 0 && casCols.length) {
+    cctx.globalCompositeOperation = "copy"; cctx.drawImage(cas, 0, CAS_ROW);
+    cctx.globalCompositeOperation = "source-over";
+    cctx.fillStyle = "#0a0c12"; cctx.fillRect(0, 0, cas.width, CAS_ROW);
+    const fx = S.fx || [], bo = S.attivi && S.attivi.blackout;
+    casCols.forEach(([x, w], i) => {
+      const t = fx[i]; if (!t || bo) return;
+      const I = Math.min(1, t.s ? 1 : t.i * 1.15);
+      if (I < 0.02) return;
+      cctx.fillStyle = t.s ? "#fff" : rgb(t.c.map(v => v * (0.25 + 0.75 * I)));
+      cctx.fillRect(x - w / 2, 0, w, CAS_ROW);
+    });
+  }
+  const tn = performance.now() / 1000;
+  if (tn - tlLast >= TL_DT) {
+    tlLast = tn;
+    const am = S.attivi && S.attivi.moods && S.attivi.moods[0], g = S.gioco && S.gioco.nome;
+    TL.push({ e: S.mood === "ATTESA" || !S.ingresso ? null : S.ingresso.rms + (S.ingresso.gain || 0),
+              d: S.dyn || 0, liv: S.mood === "ATTESA" ? -1 : S.livello, mood: am ? am[0] : S.mood, drop: tlDrop,
+              gioco: g && g !== lastGioco ? g : null, strobo: !!S.strobo });
+    lastGioco = g || lastGioco; tlDrop = false;
+    while (TL.length > TL_S / TL_DT) TL.shift();
+  }
+
+  // cosa è acceso adesso: atmosfera (con variante), momento o colore
+  const att = S.attivi || { moods: [], colori: [], momenti: [] };
+  const am = (att.moods || [])[0], amo = (att.momenti || [])[0], ac = (att.colori || [])[0];
+  let name = "—", hint = S.sw && S.sw.auto ? "la musica sta scegliendo…" : "nessun programma acceso", c = [52, 36, 24];
+  if (am && MOODS[am[0]]) { const m = MOODS[am[0]]; name = m.caption; hint = `${m.varianti[am[1]] || ""} · ${m.hint}`; c = m.ui; }
+  else if (amo) { const mo = META.momenti.find(x => x.nome === amo); name = amo; hint = "momento" + (mo ? " · " + mo.hint : ""); c = mo ? mo.ui : c; }
+  else if (ac) { const co = META.colori.find(x => x.nome === ac); name = ac; hint = "colore fisso"; c = co ? co.ui : c; }
+  $("moodName").textContent = name; $("moodHint").textContent = hint;
+  $("moodBox").style.background = rgb(c, .92); $("moodBox").style.color = lum(c) > 140 ? "#0d0f15" : "#fff";
+  for (const m of META.moods) {
+    const card = $("m_" + m.key); if (!card) continue;
+    const on = (att.moods || []).filter(x => x[0] === m.key).map(x => x[1]);
+    card.classList.toggle("on", on.length > 0);
+    card.querySelectorAll(".vars button").forEach(b => b.classList.toggle("on", on.includes(+b.dataset.v)));
+    card.querySelectorAll(".tavs button").forEach(b => {
+      b.classList.toggle("on", on.length > 0 && (S.tavolozza ?? 0) === +b.dataset.t);
+      b.classList.toggle("forz", S.tavForzata === +b.dataset.t);
+    });
+  }
+  for (const mo of META.momenti) { const b = $("mo_" + mo.nome); if (b) b.classList.toggle("on", (att.momenti || []).includes(mo.nome)); }
+  for (const co of META.colori) { const b = $("c_" + co.nome); if (b) b.classList.toggle("on", (att.colori || []).includes(co.nome)); }
+  const sw = S.sw || {};
+  $("auto").classList.toggle("on", !!sw.auto);
+  $("sw_luce").classList.toggle("on", !!sw.luce); $("sw_lampi").classList.toggle("on", !!sw.lampi);
+  $("sw_battito").classList.toggle("on", !!sw.battito);
+  $("fx_blackout").classList.toggle("on", !!att.blackout);
+  for (const [id, v, t] of [["sens", S.sens, "tSens"], ["lum", S.lum, "tLum"]]) {
+    if (v == null || performance.now() - (editing[id] || 0) < 1500) continue;
+    $(id).value = v; $(t).textContent = Math.round(v / 2.55) + "%";
+  }
+
+  const set = (id, frac, txt) => { $("m" + id).style.width = (Math.max(0, Math.min(1, frac)) * 100) + "%"; $("t" + id).textContent = txt; };
+  const db = S.ingresso ? S.ingresso.picco : (S.db ?? -90);
+  set("Db", (db + 60) / 60, db > -89 ? Math.round(db) + " dB" : "–");
+  set("Bpm", ((S.bpm || 0) - 60) / 120, S.bpm ? Math.round(S.bpm) : "–");
+  set("Bat", S.batteria || 0, Math.round((S.batteria || 0) * 100) + "%");
+  set("Liv", S.mood === "ATTESA" ? 0 : ((S.livello ?? 1) + 1) / 3, S.mood === "ATTESA" ? "–" : LIV[S.livello ?? 1]);
+  set("Dyn", S.dyn || 0, Math.round((S.dyn || 0) * 100) + "%");
+  const mt = MOODS[S.mood], tv = S.tavolozza ?? 0;
+  $("cTav").textContent = S.mood === "ATTESA" || !mt ? "tavolozza –" : `${mt.nomi_tavolozze[tv]} · ${tv < 2 ? "luminosa" : "intensa"}`;
+  $("cDrop").classList.toggle("drop", performance.now() - dropAt < 2500);
+  // cosa sento: punteggio di ogni stile (rete YAMNet + ritmo)
+  const P = S.punteggi || {}, keys = Object.keys(P), tot = keys.reduce((a, k) => a + P[k], 0) || 1;
+  const best = keys.reduce((a, k) => P[k] > (P[a] ?? -1) ? k : a, null);
+  $("gen").innerHTML = keys.length ? keys.sort((a, b) => P[b] - P[a]).map(k => {
+    const m = MOODS[k] || { caption: k, ui: [150, 150, 150] }, f = P[k] / tot;
+    return `<div class="${k === best ? "win" : ""}" style="display:contents"><span>${esc(m.caption)}</span>
+      <div class="bar"><i style="width:${(f * 100).toFixed(0)}%;background:${rgb(m.ui)}"></i></div><span>${Math.round(f * 100)}%</span></div>`;
+  }).join("") : `<span style="grid-column:1/-1;color:var(--dim)">${S.mood === "ATTESA" ? "silenzio: aspetto la musica" : "ascolto…"}</span>`;
+  const SE = S.sento || {};
+  $("sento").innerHTML = Object.keys(SE).length ? [["Bassi", SE.bassi], ["Voce", SE.voce], ["Strumenti", SE.strumenti]]
+    .filter(([, v]) => v).map(([k, v]) => `<span>${k}</span><span title="${esc(v)}">${esc(v)}</span>`).join("") : "";
+  const G = S.gioco;
+  if (G) {
+    const sel = $("gFissa");
+    if (sel.options.length <= 1) for (const n of G.catalogo) sel.add(new Option(nomeGioco(n), n));
+    if (document.activeElement !== sel) sel.value = G.fissato || "";
+    $("gNome").textContent = nomeGioco(G.nome);
+    const pb = G.passo, ps = pb === 0.5 ? "ogni mezzo battito" : pb === 1 ? "ogni battito" : `ogni ${pb} battiti`;
+    $("gInfo").textContent = G.nome ? `${ps}${G.motivo ? " · cambiato per " + G.motivo : ""}` : "";
+    if (performance.now() - (editing.gVar || 0) > 1500) { const i = Math.max(0, VAR.indexOf(G.varieta)); $("gVar").value = i; $("tVar").textContent = VAR[i] + " batt."; }
+  }
+  const I = S.ingresso;
+  if (I) {
+    $("mRms").style.width = pos(I.rms) + "%"; $("mRms").style.setProperty("--mw", (100 / Math.max(1, pos(I.rms)) * 100) + "%");
+    $("mPk").style.left = `calc(${pos(I.picco)}% - 1px)`;
+    $("clip").classList.toggle("on", !!I.clip);
+    $("clip").textContent = I.clipN ? `CLIP ${I.clipN}` : "CLIP";
+    const st = { ok: "livello giusto", basso: "basso: lo recupera l'autogain", alto: "alto: vicino al fondo scala",
+                 CLIP: "CLIPPA: abbassa la sorgente", silenzio: "nessun segnale" }[I.stato] || I.stato;
+    $("ingInfo").innerHTML = `picco <b>${I.picco > -119 ? I.picco.toFixed(1) : "–"}</b> · RMS <b>${I.rms > -119 ? I.rms.toFixed(1) : "–"}</b> dBFS · ` +
+      `guadagno <b>${(I.gain + I.trim >= 0 ? "+" : "") + (I.gain + I.trim).toFixed(1)} dB</b><br>${st}`;
+    $("sw_ag").classList.toggle("on", !!I.auto);
+  }
+  $("ingNome").textContent = (S.audio || S.audioErr || "nessun ingresso").split(" · ")[0];
+  const aud = S.audio || "";
+  $("dAud").classList.toggle("ok", !!aud && db > -70);
+  $("tAud").textContent = aud ? aud.split(" · ")[0] : (S.audioErr || "nessun audio");
+  $("tAud").title = aud || S.audioErr || "";
+  $("dQlc").classList.toggle("ok", !!S.qlc);
+  $("tQlc").textContent = S.senzaQlc ? "QLC+ disattivato" : (S.qlc ? "QLC+" : "QLC+ non collegato");
+  const sim = S.sim || {};
+  $("simBadge").style.display = sim.on ? "" : "none";
+  $("simBadge").textContent = sim.on ? `▶ ${sim.n ? sim.scenario : "prova"}` : "";
+}
+
+// ---- disegno: muro, fari a terra e appesi (americana), spettro e battito
+const cv = $("c"), ctx = cv.getContext("2d");
+let W = 0, H = 0;
+function resize() {
+  const d = window.devicePixelRatio || 1, r = cv.getBoundingClientRect();
+  W = r.width; H = r.height; cv.width = W * d; cv.height = H * d; ctx.setTransform(d, 0, 0, d, 0, 0);
+}
+addEventListener("resize", resize); resize();
+function drawSpot(c, I, sx, sy, rs, gobo, now) {
+  let g;
+  if (gobo) {   // gobo: disegno a puntini attorno al centro
+    for (let k = 0; k < 7; k++) {
+      const an = k * Math.PI * 2 / 7 + now / 1600, dx = k === 6 ? 0 : Math.cos(an) * rs * 0.45, dy = k === 6 ? 0 : Math.sin(an) * rs * 0.45;
+      g = ctx.createRadialGradient(sx + dx, sy + dy, 0, sx + dx, sy + dy, rs * 0.22);
+      g.addColorStop(0, rgb(c, 0.85 * I)); g.addColorStop(1, rgb(c, 0));
+      ctx.fillStyle = g; ctx.fillRect(sx + dx - rs * 0.22, sy + dy - rs * 0.22, rs * 0.44, rs * 0.44);
+    }
+  } else {
+    g = ctx.createRadialGradient(sx, sy, 0, sx, sy, rs);
+    g.addColorStop(0, rgb(c, 0.75 * I)); g.addColorStop(0.5, rgb(c, 0.3 * I)); g.addColorStop(1, rgb(c, 0));
+    ctx.fillStyle = g; ctx.fillRect(sx - rs, sy - rs, 2 * rs, 2 * rs);
+  }
+}
+const sm = [];  // luci smussate per faro
+let last = performance.now();
+function frame(now) {
+  const dt = Math.min(0.1, (now - last) / 1000); last = now;
+  const wallH = H * 0.50, floorY = wallH, kbH = Math.min(H * 0.20, 150), kbY = H - kbH - 12, bodyY = kbY - 26;
+  const fari = rig.fari || [], N = fari.length, fx = S.fx || [];
+  const am = S.attivi && S.attivi.moods && S.attivi.moods[0];
+  const mood = (am && MOODS[am[0]]) || MOODS[S.mood] || { ui: [186, 120, 40] };
+  const moodC = mood.ui;
+  // americana per i fari appesi: sotto la barra in alto, con lo spazio per due righe di nome sopra
+  const trussY = ($("topbar").offsetHeight || 40) + 42;
+  const hung = fari.map(f => !!f.appeso), anyHung = hung.some(Boolean);
+
+  // muro e pavimento
+  ctx.globalCompositeOperation = "source-over";
+  let g = ctx.createLinearGradient(0, 0, 0, wallH); g.addColorStop(0, "#07080d"); g.addColorStop(1, "#11141d");
+  ctx.fillStyle = g; ctx.fillRect(0, 0, W, wallH);
+  g = ctx.createLinearGradient(0, floorY, 0, H); g.addColorStop(0, "#0b0d13"); g.addColorStop(1, "#030407");
+  ctx.fillStyle = g; ctx.fillRect(0, floorY, W, H - floorY);
+
+  // posizioni lungo la fila
+  const margin = Math.min(W * 0.08, 90), span = W - 2 * margin;
+  const xs = fari.map((_, i) => N === 1 ? W / 2 : margin + span * i / (N - 1));
+  const gap = N > 1 ? span / (N - 1) : W * 0.5;
+  for (let i = 0; i < N; i++) {
+    sm[i] = sm[i] || { c: [0,0,0], i: 0, p: [0.5, 0.5] };
+    const t = fx[i] || { c: [0,0,0], i: 0, s: false }, a = 1 - Math.exp(-dt / 0.06);
+    if (t.p) { const ap = 1 - Math.exp(-dt / 0.09); sm[i].p[0] += (t.p[0] - sm[i].p[0]) * ap; sm[i].p[1] += (t.p[1] - sm[i].p[1]) * ap; }
+    sm[i].g = !!t.g; sm[i].pr = !!t.pr;
+    for (let j = 0; j < 3; j++) sm[i].c[j] += (t.c[j] - sm[i].c[j]) * a;
+    let target = (S.attivi && S.attivi.blackout) ? 0 : t.i; if (t.s && Math.random() < 0.5) target = 0;
+    sm[i].i += (target - sm[i].i) * (t.s ? 1 : a);
+  }
+
+  // luce
+  ctx.globalCompositeOperation = "lighter";
+  const R = Math.max(Math.min(gap * 0.95, W * 0.34), 60);
+  for (let i = 0; i < N; i++) {
+    const { c, i: I } = sm[i], x = xs[i], shape = fari[i].forma, up = !hung[i];
+    if (I < 0.004) continue;
+    if (shape === "testa") {
+      // fascio verso il punto in cui punta la testa (posizione già convertita "come la vede il pubblico"):
+      // a terra: al centro punta in alto, lontano dal centro scende; appesa: al centro punta a terra, lontano dal centro sale
+      const [pp, tt] = sm[i].p, d = Math.min(1, Math.abs(tt - 0.5) * 2);
+      const hy = up ? floorY - 30 : trussY + 42;
+      const tx = x + (pp - 0.5) * 2 * W * 0.42;
+      const ty = up ? wallH * 0.06 + trussY * (anyHung ? 1 : 0) + d * wallH * 0.55 : floorY - 4 - d * (floorY - trussY - 60) * 0.85;
+      const spots = sm[i].pr ? [[0, -14], [-15, 10], [15, 10]] : [[0, 0]];
+      for (const [ox, oy] of spots) {
+        const sx = tx + ox * (1 + R / 200), sy = ty + oy * (1 + R / 200), bw = R * (sm[i].pr ? 0.07 : 0.11);
+        g = ctx.createLinearGradient(x, hy, sx, sy);
+        g.addColorStop(0, rgb(c, 0.8 * I / spots.length ** 0.5)); g.addColorStop(1, rgb(c, 0.12 * I));
+        ctx.fillStyle = g; ctx.beginPath(); ctx.moveTo(x - 4, hy); ctx.lineTo(x + 4, hy);
+        ctx.lineTo(sx + bw, sy); ctx.lineTo(sx - bw, sy); ctx.closePath(); ctx.fill();
+        drawSpot(c, I, sx, sy, R * (sm[i].pr ? 0.22 : 0.32), sm[i].g, now);
+      }
+    } else if (up) {
+      ctx.save(); ctx.translate(x, floorY); ctx.scale(1, shape === "barra" ? 1.1 : 1.6);
+      const r = shape === "barra" ? R * 1.1 : R;
+      g = ctx.createRadialGradient(0, 0, 0, 0, 0, r);
+      g.addColorStop(0, rgb(c, 1.0 * I)); g.addColorStop(0.3, rgb(c, 0.75 * I));
+      g.addColorStop(0.65, rgb(c, 0.28 * I)); g.addColorStop(1, rgb(c, 0));
+      ctx.fillStyle = g; ctx.fillRect(-r, -wallH / 1.1, 2 * r, wallH / 1.1); ctx.restore();
+    } else {
+      // appeso: cono verso il basso + pozza di luce a terra
+      const y0 = trussY + 26, r = shape === "barra" ? R * 1.0 : R * 0.8;
+      ctx.save(); ctx.translate(x, y0); ctx.scale(1, 1.7);
+      g = ctx.createRadialGradient(0, 0, 0, 0, 0, r);
+      g.addColorStop(0, rgb(c, 0.95 * I)); g.addColorStop(0.35, rgb(c, 0.55 * I)); g.addColorStop(1, rgb(c, 0));
+      ctx.fillStyle = g; ctx.fillRect(-r, 0, 2 * r, (floorY - y0) / 1.7); ctx.restore();
+      ctx.save(); ctx.translate(x, floorY); ctx.scale(1, 0.25);
+      g = ctx.createRadialGradient(0, 0, 0, 0, 0, r * 0.8); g.addColorStop(0, rgb(c, 0.55 * I)); g.addColorStop(1, rgb(c, 0));
+      ctx.fillStyle = g; ctx.fillRect(-r, -r, 2 * r, 2 * r); ctx.restore();
+    }
+    ctx.fillStyle = rgb(c, 0.06 * I); ctx.fillRect(0, 0, W, wallH);
+    ctx.save(); ctx.translate(x, floorY); ctx.scale(1, 0.22);
+    g = ctx.createRadialGradient(0, 0, 0, 0, 0, R * 0.8); g.addColorStop(0, rgb(c, 0.32 * I)); g.addColorStop(1, rgb(c, 0));
+    ctx.fillStyle = g; ctx.fillRect(-R, 0, 2 * R, (H - floorY) * 4.5); ctx.restore();
+  }
+  ctx.globalCompositeOperation = "source-over";
+
+  // americana (se ci sono fari appesi)
+  if (anyHung) {
+    const hx = xs.filter((_, i) => hung[i]), x0 = Math.min(...hx) - 40, x1 = Math.max(...hx) + 40;
+    ctx.fillStyle = "#2a2a2a"; ctx.fillRect(x0, trussY - 7, x1 - x0, 3); ctx.fillRect(x0, trussY + 4, x1 - x0, 3);
+    ctx.strokeStyle = "#2a2a2a"; ctx.lineWidth = 1.5; ctx.beginPath();
+    for (let xx = x0; xx < x1; xx += 12) { ctx.moveTo(xx, trussY - 5); ctx.lineTo(xx + 12, trussY + 5); }
+    ctx.stroke();
+  }
+
+  // i fari (a terra sul pavimento, appesi all'americana a testa in giù) e i loro nomi
+  ctx.font = "11px -apple-system, 'Segoe UI', Helvetica, Arial"; ctx.textAlign = "center";
+  for (let i = 0; i < N; i++) {
+    const { c, i: I } = sm[i], x = xs[i], f = fari[i], lit = rgb(c.map(v => 35 + v * I * 0.9));
+    ctx.save();
+    if (hung[i]) { ctx.translate(0, trussY + floorY + 6); ctx.scale(1, -1); }   // capovolto sotto l'americana
+    const y = hung[i] ? floorY : floorY;
+    ctx.fillStyle = "#0b0b0b";
+    if (f.forma === "testa") {
+      ctx.fillRect(x - 18, y - 6, 36, 14);
+      ctx.fillRect(x - 14, y - 30, 4, 26); ctx.fillRect(x + 10, y - 30, 4, 26);
+      ctx.beginPath(); ctx.roundRect(x - 10, y - 38, 20, 22, 5); ctx.fill();
+      ctx.fillStyle = lit; ctx.fillRect(x - 6, y - 40, 12, 3);
+    } else if (f.forma === "barra") {
+      const w = Math.min(gap * 0.7, 120);
+      ctx.fillRect(x - w / 2, y - 7, w, 14); ctx.fillStyle = lit; ctx.fillRect(x - w / 2 + 3, y - 9, w - 6, 3);
+    } else if (f.forma === "strobo") {
+      ctx.fillRect(x - 22, y - 14, 44, 22); ctx.fillStyle = lit; ctx.fillRect(x - 18, y - 16, 36, 4);
+    } else {
+      ctx.fillRect(x - 20, y - 8, 40, 17); ctx.fillStyle = lit; ctx.fillRect(x - 15, y - 11, 30, 4);
+    }
+    ctx.restore();
+    if (N <= 24) {   // nome sotto il faro (sopra l'americana per quelli appesi): a capo su due righe, puntini solo se non basta
+      // spazio per il nome: distanza dal faro più vicino nella stessa corsia (americana o pavimento)
+      let near = Infinity;
+      for (let j = 0; j < N; j++) if (j !== i && hung[j] === hung[i]) near = Math.min(near, Math.abs(xs[j] - x));
+      const maxW = Math.max(40, Math.min(near === Infinity ? 200 : near * 0.86, 200)), lines = [""];
+      for (const w of (f.nome || "").split(/\s+/)) {
+        const t = lines[lines.length - 1] ? lines[lines.length - 1] + " " + w : w;
+        if (ctx.measureText(t).width <= maxW || !lines[lines.length - 1]) lines[lines.length - 1] = t; else lines.push(w);
+      }
+      if (lines.length > 2) lines.splice(1, lines.length, lines.slice(1).join(" "));   // al massimo due righe
+      for (let k = 0; k < lines.length; k++) while (lines[k].length > 1 && ctx.measureText(lines[k]).width > maxW) lines[k] = lines[k].slice(0, -2) + "…";
+      ctx.fillStyle = "rgba(225,232,245,.45)";
+      const y0 = hung[i] ? trussY - 12 - (lines.length - 1) * 12 : floorY + 22;
+      lines.forEach((l, k) => ctx.fillText(l, x, y0 + k * 12));
+    }
+  }
+
+  // ===== sotto la fila dei fari: ADESSO · CASCATA DEI GIOCHI · IL BRANO
+  const y0 = floorY + 46, infoH = 46, bottomH = Math.max(80, Math.min(150, H * 0.17));
+  const casY = y0 + infoH + 6, casH = Math.max(40, H - casY - bottomH - 22), botY = casY + casH + 16;
+  const txt = (t, x, y, size = 12, col = "rgba(225,232,245,.6)", w = 500, align = "left") => {
+    ctx.font = `${w} ${size}px -apple-system, 'Segoe UI', Helvetica, Arial`; ctx.textAlign = align; ctx.fillStyle = col; ctx.fillText(t, x, y);
+  };
+  // --- ADESSO: stile · energia · gioco (sinistra), battito (centro), tavolozza (destra)
+  const mm = MOODS[S.mood], LIVN = ["calmo", "medio", "pieno"];
+  txt(mm ? mm.caption : "—", 16, y0 + 20, 20, rgb(moodC.map(x => x + (255 - x) * 0.35)), 700);
+  txt(S.mood === "ATTESA" ? "aspetto la musica" : `${LIVN[S.livello ?? 1]} · gioco: ${nomeGioco(S.gioco && S.gioco.nome).toLowerCase()}`,
+      16, y0 + 38, 12, "rgba(225,232,245,.55)");
+  const bf = Math.max(0, 1 - (performance.now() - beatFlash) / 260), cx0 = W / 2 - 66;
+  for (let k = 0; k < 4; k++) {
+    const on = k === beatPos && bf > 0, r = (k === 0 ? 11 : 8) * (on ? 1 + 0.5 * bf : 1);
+    ctx.fillStyle = on ? rgb(moodC.map(x => x + (255 - x) * 0.5), 0.55 + 0.45 * bf) : "rgba(225,232,245,.12)";
+    if (on) { ctx.shadowColor = rgb(moodC, 0.9); ctx.shadowBlur = 18 * bf; }
+    ctx.beginPath(); ctx.arc(cx0 + k * 30, y0 + 22, r, 0, Math.PI * 2); ctx.fill(); ctx.shadowBlur = 0;
+  }
+  txt(S.bpm ? `${Math.round(S.bpm)}` : "–", cx0 + 4 * 30 + 4, y0 + 30, 22, "rgba(225,232,245,.85)", 700);
+  txt("BPM", cx0 + 4 * 30 + 4 + (S.bpm && S.bpm >= 100 ? 42 : 30), y0 + 30, 10, "rgba(225,232,245,.45)", 600);
+  if (mm && mm.colori_tavolozze && S.mood !== "ATTESA") {
+    const tv = S.tavolozza ?? 0, cols = mm.colori_tavolozze[tv] || [], sw = 16;
+    const xr = W - 16 - cols.length * (sw + 4);
+    cols.forEach((c, k) => { ctx.fillStyle = rgb(c); ctx.beginPath(); ctx.roundRect(xr + k * (sw + 4), y0 + 8, sw, sw, 4); ctx.fill(); });
+    txt(`${mm.nomi_tavolozze[tv]} · ${tv < 2 ? "luminosa" : "intensa"}`, W - 16, y0 + 40, 11, "rgba(225,232,245,.5)", 500, "right");
+  }
+  // --- CASCATA: sotto ogni faro scorre la storia dei suoi colori (il disegno del gioco nel tempo)
+  const cw = Math.max(6, Math.min(gap * 0.62, 70));
+  casCols = xs.map(x => [x, cw]);
+  if (cas.width !== Math.round(W) || cas.height !== Math.round(casH)) {
+    cas.width = Math.round(W); cas.height = Math.round(casH); cctx.fillStyle = "#0a0c12"; cctx.fillRect(0, 0, cas.width, cas.height);
+  }
+  ctx.save(); ctx.beginPath(); ctx.roundRect(8, casY, W - 16, casH, 10); ctx.clip();
+  ctx.fillStyle = "#0a0c12"; ctx.fillRect(8, casY, W - 16, casH);
+  ctx.drawImage(cas, 0, casY);
+  g = ctx.createLinearGradient(0, casY + casH * 0.55, 0, casY + casH);       // sfuma verso il basso (il passato)
+  g.addColorStop(0, "rgba(13,15,21,0)"); g.addColorStop(1, "rgba(13,15,21,.92)");
+  ctx.fillStyle = g; ctx.fillRect(8, casY, W - 16, casH);
+  ctx.restore();
+  ctx.fillStyle = "rgba(10,12,18,.8)"; ctx.beginPath(); ctx.roundRect(14, casY + 4, 128, 16, 8); ctx.fill();
+  txt("i giochi, faro per faro ↓", 22, casY + 16, 10, "rgba(225,232,245,.5)", 600);
+  // --- IL BRANO: ultimi 90 s (energia colorata per stile, livello, drop, cambi di gioco) + spettro a destra
+  const tlW = Math.max(200, (W - 40) * 0.68), tlX = 16, spX = tlX + tlW + 12, spW = W - 16 - spX;
+  ctx.fillStyle = "rgba(255,255,255,.03)"; ctx.beginPath(); ctx.roundRect(tlX, botY, tlW, bottomH, 8); ctx.fill();
+
+  const n = TL_S / TL_DT, bw2 = tlW / n, x0tl = tlX + tlW - TL.length * bw2;
+  const ev = TL.map(p => p.e).filter(v => v !== null), eMin = Math.min(...ev, 0) === 0 && !ev.length ? 0 : Math.min(...ev),
+        eMax = ev.length ? Math.max(...ev) : 1, eSpan = Math.max(6, eMax - eMin);   // energia relativa al brano
+  let lastLab = -1e9;
+  for (let k = 0; k < TL.length; k++) {
+    const p = TL[k], m = MOODS[p.mood], c = m ? m.ui : [90, 100, 130], x = x0tl + k * bw2;
+    if (p.liv >= 0) {           // fascia del livello sotto
+      ctx.fillStyle = rgb(c, [0.12, 0.22, 0.38][p.liv]); ctx.fillRect(x, botY + bottomH - 6, bw2 + 0.5, 6);
+    }
+    const h = p.e === null ? 0 : (0.12 + 0.88 * Math.max(0, (p.e - eMin) / eSpan)) * (bottomH - 34);
+    ctx.fillStyle = rgb(c.map(v => v * (0.45 + 0.55 * p.d)), 0.85);
+    ctx.fillRect(x, botY + bottomH - 8 - h, bw2 + 0.5, h);
+    if (p.strobo) { ctx.fillStyle = "rgba(255,255,255,.5)"; ctx.fillRect(x, botY + 18, bw2 + 0.5, 4); }
+    if (p.drop) {
+      ctx.fillStyle = "#fff"; ctx.fillRect(x, botY + 16, 2, bottomH - 22);
+      txt("DROP", x + 4, botY + 28, 10, "#fff", 700);
+    }
+    if (p.gioco) {
+      ctx.fillStyle = "rgba(225,232,245,.4)"; ctx.fillRect(x, botY + 18, 1, bottomH - 26);
+      const lab = nomeGioco(p.gioco).toLowerCase();
+      if (x > lastLab) { txt(lab, x + 3, botY + 27, 9, "rgba(225,232,245,.6)", 600); lastLab = x + ctx.measureText(lab).width + 10; }
+    }
+  }
+  txt(`il brano · ultimi ${TL_S} s · energia, livello, drop, giochi`, tlX + 8, botY + 14, 10, "rgba(225,232,245,.4)", 600);
+  const sp = S.spettro || [], nb = sp.length;
+  ctx.fillStyle = "rgba(255,255,255,.03)"; ctx.beginPath(); ctx.roundRect(spX, botY, spW, bottomH, 8); ctx.fill();
+  txt("spettro", spX + 8, botY + 14, 10, "rgba(225,232,245,.35)", 600);
+  if (nb && spW > 40) {
+    const bw = (spW - 12) / nb, sh = bottomH - 24;
+    sm.sp = sm.sp || [];
+    for (let k = 0; k < nb; k++) {
+      sm.sp[k] = Math.max(sp[k] || 0, (sm.sp[k] || 0) - dt * 1.2);
+      const hgt = sm.sp[k] * sh, col = moodC.map(x => x + (255 - x) * 0.3 * sm.sp[k]);
+      g = ctx.createLinearGradient(0, botY + bottomH - 4 - hgt, 0, botY + bottomH - 4);
+      g.addColorStop(0, rgb(col, 0.95)); g.addColorStop(1, rgb(col, 0.25));
+      ctx.fillStyle = g; ctx.beginPath(); ctx.roundRect(spX + 6 + k * bw + 1, botY + bottomH - 4 - hgt, Math.max(1, bw - 2), Math.max(2, hgt), 2); ctx.fill();
+    }
+  }
+  if (performance.now() - dropAt < 1500) {
+    ctx.fillStyle = `rgba(255,255,255,${0.25 * (1 - (performance.now() - dropAt) / 1500)})`; ctx.fillRect(0, 0, W, H);
+  }
+
+  const stale = performance.now() - lastMsg > 2000;
+  const msg = stale ? "Risonanza non raggiungibile: avvia l'app" : (S.msg || "");
+  $("banner").style.display = msg ? "block" : "none"; $("banner").textContent = msg;
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
